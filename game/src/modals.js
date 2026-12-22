@@ -120,27 +120,27 @@ function drawTitle(ctx, state, ui) {
   ctx.save();
   ctx.font = `italic 500 20px ${FONT.serif}`; ctx.fillStyle = '#eadfc8'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 6;
   ctx.fillText('The Clockmaker’s Study', cx, y + 166); ctx.restore(); ornament(ctx, cx, y + 188, 210);
-  ctx.fillStyle = '#9fe6e0'; ctx.font = `600 11.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '0.5px';
+  ctx.fillStyle = '#9fe6e0'; ctx.font = `600 13px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '0.5px';
   ctx.fillText('1 room · 3 locks · 6 tools · a clue in plain sight', cx, y + 205); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
 
   // How to play.
   const bx = x + 38, by = y + 222, bw = w - 76, bh = 106; ctx.fillStyle = 'rgba(8,12,24,0.62)'; rr(ctx, bx, by, bw, bh, 10); ctx.fill();
   ctx.strokeStyle = 'rgba(232,184,90,0.28)'; ctx.lineWidth = 1; rr(ctx, bx + 0.5, by + 0.5, bw - 1, bh - 1, 9.5); ctx.stroke();
-  ctx.fillStyle = COLORS.gold; ctx.font = `bold 9.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
+  ctx.fillStyle = COLORS.gold; ctx.font = `bold 11px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
   ctx.fillText('HOW TO PLAY', bx + 16, by + 16); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; const tips = [
-    'Click suspicious objects to inspect, collect and solve.',
-    'Select a tool in your satchel, then click where it belongs.',
+    'Follow the numbered badges — gold is your current target.',
+    'Select a tool, then follow its arrow to the matching badge.',
     'Every answer hides in plain sight — the clock knows one.',
     'Open all three locks on the door: silver, gold, keypad.',
   ]; tips.forEach((t, i) => {
-    const ty = by + 34 + i * 17.5; ctx.fillStyle = 'rgba(232,184,90,0.9)'; ctx.font = `bold 10px ${FONT.mono}`; ctx.textAlign = 'left'; ctx.fillText(String(i + 1), bx + 18, ty);
+    const ty = by + 34 + i * 17.5; ctx.fillStyle = 'rgba(232,184,90,0.9)'; ctx.font = `bold 11.5px ${FONT.mono}`; ctx.textAlign = 'left'; ctx.fillText(String(i + 1), bx + 18, ty);
     ctx.fillStyle = '#d9d0be'; ctx.font = `500 10.6px ${FONT.sans}`; ctx.fillText(t, bx + 34, ty + 0.5);
   });
 
   // Achievements preview.
-  const saved = ui.savedAchievements || []; ctx.fillStyle = COLORS.gold; ctx.font = `bold 9.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const saved = ui.savedAchievements || []; ctx.fillStyle = COLORS.gold; ctx.font = `bold 11px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px'; ctx.fillText('ACHIEVEMENTS', bx, y + 345); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.fillStyle = COLORS.muted; ctx.font = `600 9px ${FONT.mono}`; ctx.textAlign = 'right';
+  ctx.fillStyle = COLORS.muted; ctx.font = `600 10.5px ${FONT.mono}`; ctx.textAlign = 'right';
   ctx.fillText(`${ACHIEVEMENTS.filter((a) => saved.includes(a.id)).length}/${ACHIEVEMENTS.length}`, bx + bw, y + 345); const chipW = 144, chipH = 40, gap = 5; const gridX = cx - (chipW * 4 + gap * 3) / 2;
   ACHIEVEMENTS.forEach((a, i) => {
     const col = i % 4, row = Math.floor(i / 4); const ax = gridX + col * (chipW + gap), ay = y + 356 + row * (chipH + 6); const on = saved.includes(a.id);
@@ -153,7 +153,7 @@ function drawTitle(ctx, state, ui) {
   });
 
   // Best escape record.
-  const best = ui.savedBest; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = best ? '#ffe2a0' : COLORS.muted; ctx.font = `600 11px ${FONT.sans}`;
+  const best = ui.savedBest; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = best ? '#ffe2a0' : COLORS.muted; ctx.font = `600 12.5px ${FONT.sans}`;
   ctx.fillText(best ? `BEST ESCAPE  ·  ${formatTime(best)}` : 'NO ESCAPES RECORDED YET — BE THE FIRST', cx, y + 452); if (best) {
     ctx.strokeStyle = 'rgba(232,184,90,0.4)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(cx - 130, y + 452); ctx.lineTo(cx - 98, y + 452); ctx.moveTo(cx + 98, y + 452); ctx.lineTo(cx + 130, y + 452); ctx.stroke();
@@ -161,7 +161,7 @@ function drawTitle(ctx, state, ui) {
 
   // Start button.
   button(ctx, ui, 'start', cx - 154, y + 470, 308, 52, 'BEGIN ESCAPE', 'primary', { fontSize: 17, spacing: '2.4px', r: 12, action: 'start' });
-  ctx.fillStyle = COLORS.muted; ctx.font = `500 9.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = COLORS.muted; ctx.font = `500 11px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('Press Enter to begin  ·  H hints  ·  M sound  ·  ? help', cx, y + 540);
   // Small help link.
   const hx = x + w - 40, hy = y + 36; const hh = hovered(ui, 'titleHelp'); ctx.fillStyle = hh ? 'rgba(232,184,90,0.9)' : 'rgba(42,54,86,0.9)'; ctx.beginPath(); ctx.arc(hx, hy, 13, 0, TAU); ctx.fill();
@@ -189,18 +189,18 @@ function paragraph(ctx, text, x, y, maxW, lineH, font, color) {
 // ---------- Help ----------
 function drawHelp(ctx, state, ui) {
   backdrop(ctx, ui, 0.68); const x = 300, y = 78, w = 680, h = 478; frame(ctx, x, y, w, h); reg('card', x, y, w, h, 'noop'); titleText(ctx, 'HOW TO PLAY', 640, y + 38, 27, { spacing: '3px' });
-  ctx.fillStyle = COLORS.muted; ctx.font = `italic 500 11.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = COLORS.muted; ctx.font = `italic 500 13px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('A point-and-click escape from the Clockmaker’s Study', 640, y + 61); ornament(ctx, 640, y + 76, 230);
 
   const colL = x + 34, colR = x + 356, colW = 296; const head = (text, hx, hy) => {
-    ctx.fillStyle = COLORS.gold; ctx.font = `bold 9.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.3px';
+    ctx.fillStyle = COLORS.gold; ctx.font = `bold 11px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.3px';
     ctx.fillText(text, hx, hy); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.strokeStyle = 'rgba(232,184,90,0.25)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(hx, hy + 8.5); ctx.lineTo(hx + colW, hy + 8.5); ctx.stroke();
   }; const bullets = (arr, bx, by, lineH) => {
-    ctx.font = `500 10px ${FONT.sans}`; arr.forEach((t, i) => {
+    ctx.font = `500 11.5px ${FONT.sans}`; arr.forEach((t, i) => {
       const rows = wrap(ctx, t, colW - 12); rows.forEach((ln, j) => {
         ctx.fillStyle = j === 0 ? '#ffe2a0' : '#d9d0be'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; if (j === 0) { ctx.beginPath(); ctx.arc(bx + 3, by + i * lineH, 2.1, 0, TAU); ctx.fill(); }
-        ctx.fillStyle = '#d9d0be'; ctx.font = `500 10px ${FONT.sans}`; ctx.fillText(ln, bx + 12, by + i * lineH);
+        ctx.fillStyle = '#d9d0be'; ctx.font = `500 11.5px ${FONT.sans}`; ctx.fillText(ln, bx + 12, by + i * lineH);
       });
     });
   }; let yy = y + 100; head('THE GOAL', colL, yy);
@@ -228,17 +228,17 @@ function drawHelp(ctx, state, ui) {
     ['1–8', 'Select an inventory item'],
     ['0–9', 'Type digits on the keypad modal'],
   ]; keys.forEach(([k, d], i) => {
-    const ky = y + 124 + i * 19; ctx.font = `bold 8px ${FONT.sans}`; const kw = Math.max(30, ctx.measureText(k).width + 12);
+    const ky = y + 124 + i * 19; ctx.font = `bold 9.5px ${FONT.sans}`; const kw = Math.max(30, ctx.measureText(k).width + 12);
     ctx.fillStyle = 'rgba(58,68,96,0.9)'; rr(ctx, colR, ky - 8, kw, 16, 4); ctx.fill();
     ctx.strokeStyle = 'rgba(232,184,90,0.55)'; ctx.lineWidth = 1; rr(ctx, colR + 0.5, ky - 7.5, kw - 1, 15, 3.5); ctx.stroke();
     ctx.fillStyle = '#ffe9bd'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(k, colR + kw / 2, ky + 0.6);
-    ctx.fillStyle = '#d9d0be'; ctx.font = `500 10px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText(d, colR + kw + 9, ky + 0.6);
+    ctx.fillStyle = '#d9d0be'; ctx.font = `500 11.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText(d, colR + kw + 9, ky + 0.6);
   }); head('RANKS', colR, y + 300);
   const ranks = [['S', 'No hints and under 3:00', '#ffe2a0'], ['A', 'At most 1 hint, under 5:00', '#8ceaff'], ['B', 'At most 4 hints, under 8:00', '#d7e1ee'], ['C', 'You escaped — that is what counts', '#e0a070']];
   ranks.forEach(([r, d, col], i) => {
-    const ry = y + 323 + i * 17.5; ctx.fillStyle = col; ctx.font = `bold 12px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(r, colR + 8, ry);
-    ctx.fillStyle = '#d9d0be'; ctx.font = `500 10px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText(d, colR + 24, ry + 0.5);
-  }); ctx.fillStyle = 'rgba(185,174,152,0.8)'; ctx.font = `italic 500 9.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText('Best time and achievements are saved in this browser.', colR, y + 402);
+    const ry = y + 323 + i * 17.5; ctx.fillStyle = col; ctx.font = `bold 13.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(r, colR + 8, ry);
+    ctx.fillStyle = '#d9d0be'; ctx.font = `500 11.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText(d, colR + 24, ry + 0.5);
+  }); ctx.fillStyle = 'rgba(185,174,152,0.8)'; ctx.font = `italic 500 11px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText('Best time and achievements are saved in this browser.', colR, y + 402);
   button(ctx, ui, 'close', 640 - 88, y + 420, 176, 40, 'GOT IT', 'primary', { fontSize: 12.5, action: 'close' });
 }
 
@@ -268,7 +268,7 @@ function drawNote(ctx, state, ui) {
   for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(430, 200 + i * 42); ctx.bezierCurveTo(560, 196 + i * 44, 700, 206 + i * 42, 850, 198 + i * 44); ctx.stroke(); }
   ctx.fillStyle = 'rgba(70,46,22,0.1)'; ctx.fillRect(644, 170, 3, 320); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(647, 170, 2, 320); ctx.restore();
   // Header and ink.
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(96,62,30,0.75)'; ctx.font = `bold 10px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(96,62,30,0.75)'; ctx.font = `bold 11.5px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
   ctx.fillText('FROM THE DESK OF E. VOSS · 1847', 636, 208); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   ctx.strokeStyle = 'rgba(96,62,30,0.5)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(470, 222); ctx.lineTo(804, 222); ctx.stroke();
   // Little clock doodle with 11:47.
@@ -284,7 +284,7 @@ function drawNote(ctx, state, ui) {
   ctx.beginPath(); ctx.moveTo(600, 338); ctx.quadraticCurveTo(720, 334, 820, 338); ctx.stroke();
   // Signature.
   ctx.fillStyle = 'rgba(62,38,20,0.85)'; ctx.font = `italic 500 17px ${FONT.serif}`; ctx.textAlign = 'right'; ctx.fillText('— E. Voss, Clockmaker', 838, 396);
-  ctx.fillStyle = 'rgba(96,62,30,0.6)'; ctx.font = `500 10px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText('P.S. The plant has been acting suspiciously.', 450, 432);
+  ctx.fillStyle = 'rgba(96,62,30,0.6)'; ctx.font = `500 11.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText('P.S. The plant has been acting suspiciously.', 450, 432);
   ctx.fillStyle = 'rgba(140,36,40,0.55)'; ctx.beginPath(); ctx.arc(804, 438, 13, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,220,190,0.35)'; ctx.beginPath(); ctx.arc(800, 434, 4, 0, TAU); ctx.fill();
   ctx.restore(); button(ctx, ui, 'close', 640 - 82, y + 426, 164, 40, 'FOLD IT AWAY', 'primary', { fontSize: 11.5, action: 'close' });
 }
@@ -292,7 +292,7 @@ function drawNote(ctx, state, ui) {
 // ---------- Painting close-up ----------
 function drawPaintingModal(ctx, state, ui, t) {
   backdrop(ctx, ui, 0.7); const x = 244, y = 38, w = 792, h = 628; frame(ctx, x, y, w, h); reg('card', x, y, w, h, 'noop'); titleText(ctx, 'THE CLOCKMAKER', 640, y + 36, 27, { spacing: '3px' });
-  ctx.fillStyle = COLORS.muted; ctx.font = `italic 500 11.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Oil on canvas · E. Voss, Est. 1847', 640, y + 60);
+  ctx.fillStyle = COLORS.muted; ctx.font = `italic 500 13px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('Oil on canvas · E. Voss, Est. 1847', 640, y + 60);
   ornament(ctx, 640, y + 74, 230);
   // Reuse the room painting, enlarged.
   const s = 1.68; ctx.save(); ctx.translate(640 - 818 * s, 334 - 174 * s); ctx.scale(s, s); drawPainting(ctx, state, t); ctx.restore();
@@ -350,9 +350,9 @@ function drawClockModal(ctx, state, ui, t) {
     const ry = y + 322 + i * 25; ctx.fillStyle = ok ? 'rgba(56,150,104,0.85)' : 'rgba(20,28,46,0.9)'; rr(ctx, tx, ry - 9, 18, 18, 5); ctx.fill();
     ctx.strokeStyle = ok ? '#9ff0b5' : 'rgba(232,184,90,0.45)'; ctx.lineWidth = 1.3; rr(ctx, tx, ry - 9, 18, 18, 5); ctx.stroke();
     if (ok) { ctx.strokeStyle = '#f4fff6'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(tx + 4.5, ry); ctx.lineTo(tx + 8, ry + 3.6); ctx.lineTo(tx + 13.5, ry - 3.4); ctx.stroke(); }
-    ctx.fillStyle = ok ? '#e6f3e8' : '#b9ae98'; ctx.font = `600 10.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText(label, tx + 28, ry + 0.5);
+    ctx.fillStyle = ok ? '#e6f3e8' : '#b9ae98'; ctx.font = `600 12px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.fillText(label, tx + 28, ry + 0.5);
     ctx.fillStyle = ok ? '#8ff0b0' : 'rgba(185,174,152,0.6)'; ctx.font = `600 8.5px ${FONT.mono}`; ctx.textAlign = 'right'; ctx.fillText(ok ? 'DONE' : 'NEEDED', tx + tw, ry + 0.5); ctx.textAlign = 'left';
-  }); ctx.fillStyle = 'rgba(140,234,255,0.85)'; ctx.font = `600 10px ${FONT.mono}`; ctx.textAlign = 'left'; ctx.fillText('CLUE  ·  11 : 47  →  DIALS 11 · 4 · 7', tx, y + 412);
+  }); ctx.fillStyle = 'rgba(140,234,255,0.85)'; ctx.font = `600 11.5px ${FONT.mono}`; ctx.textAlign = 'left'; ctx.fillText('CLUE  ·  11 : 47  →  DIALS 11 · 4 · 7', tx, y + 412);
   closeButton(ctx, ui, 640 - 92, y + 482, 184, 42);
 }
 
@@ -360,14 +360,14 @@ function drawClockModal(ctx, state, ui, t) {
 function drawDialModal(ctx, state, ui, t, nowMs) {
   backdrop(ctx, ui, 0.7); const x = 312, y = 74, w = 656, h = 448; frame(ctx, x, y, w, h); reg('card', x, y, w, h, 'noop');
   titleText(ctx, 'WALL SAFE  ·  ROTARY LOCK', 640, y + 34, 24, { spacing: '2.2px' });
-  ctx.fillStyle = COLORS.muted; ctx.font = `italic 500 11.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = COLORS.muted; ctx.font = `italic 500 13px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('Three dials. The clock remembers; the safe listens.', 640, y + 58); ornament(ctx, 640, y + 72, 220);
 
   const dial = ui.dial; const shake = dial.shake || 0; const sx = shake > 0 ? Math.sin(nowMs * 0.05) * 7 * shake : 0; ctx.save(); ctx.translate(sx, 0); const cy = y + 172;
   const centers = [x + 112, x + 328, x + 544]; for (let i = 0; i < 3; i++) {
     const d = SAFE_DIALS[i], cx = centers[i]; const val = dial.values[i], active = dial.active === i; const span = d.max - d.min + 1;
     // Label.
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = active ? '#ffe2a0' : COLORS.muted; ctx.font = `bold 9.5px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.6px';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = active ? '#ffe2a0' : COLORS.muted; ctx.font = `bold 11px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.6px';
     ctx.fillText(d.label, cx, cy - 82); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     if (active) { ctx.fillStyle = COLORS.gold; ctx.beginPath(); ctx.arc(cx - 34, cy - 82, 2.4, 0, TAU); ctx.arc(cx + 34, cy - 82, 2.4, 0, TAU); ctx.fill(); }
     // Bezel.
@@ -400,17 +400,17 @@ function drawDialModal(ctx, state, ui, t, nowMs) {
     // Minus / plus buttons.
     button(ctx, ui, `dialMinus:${i}`, cx - 60, cy + 76, 42, 30, '−', 'secondary', { fontSize: 18, r: 8, action: 'dialStep', data: { dial: i, delta: -1 }, spacing: '0px' });
     button(ctx, ui, `dialPlus:${i}`, cx + 18, cy + 76, 42, 30, '+', 'secondary', { fontSize: 16, r: 8, action: 'dialStep', data: { dial: i, delta: 1 }, spacing: '0px' });
-    ctx.fillStyle = 'rgba(185,174,152,0.75)'; ctx.font = `600 8px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(185,174,152,0.75)'; ctx.font = `600 9.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(i === 0 ? 'HOUR  ·  0–11' : 'MINUTE  ·  0–9', cx, cy + 119);
     // Drag / click region for the dial face.
     regions.push({ id: `m:dialArea:${i}`, rect: { x: cx - 64, y: cy - 64, w: 128, h: 128 }, circle: { cx, cy, r: 64 }, action: 'dialArea', data: { dial: i } });
   }
   // Feedback line.
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const msg = dial.msg || 'Drag a dial, click − / +, or use ← → and ↑ ↓.';
-  ctx.fillStyle = dial.msg ? (dial.msgTone === 'bad' ? '#ff938a' : '#8ff0b0') : 'rgba(185,174,152,0.85)'; ctx.font = `${dial.msg ? '600' : '500'} 10.5px ${FONT.sans}`; ctx.fillText(msg, 640, y + 310 + 0);
+  ctx.fillStyle = dial.msg ? (dial.msgTone === 'bad' ? '#ff938a' : '#8ff0b0') : 'rgba(185,174,152,0.85)'; ctx.font = `${dial.msg ? '600' : '500'} 12px ${FONT.sans}`; ctx.fillText(msg, 640, y + 310 + 0);
   button(ctx, ui, 'safeCancel', 444, y + 332, 156, 40, 'CANCEL', 'secondary', { fontSize: 11.5, action: 'close', r: 9 });
   button(ctx, ui, 'safeOpen', 614, y + 324, 248, 54, 'OPEN SAFE', 'primary', { fontSize: 15.5, spacing: '2.2px', action: 'safeOpen', r: 11 }); ctx.restore();
-  ctx.fillStyle = 'rgba(185,174,152,0.7)'; ctx.font = `500 9.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(185,174,152,0.7)'; ctx.font = `500 11px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('Drag vertically on a dial  ·  ← → choose dial  ·  ↑ ↓ turn  ·  Enter opens  ·  Esc closes', 640, y + 404);
 }
 
@@ -429,8 +429,8 @@ function keypadKey(ctx, ui, x, y, w, h, label, kind, action, data) {
   if (hov) { ctx.shadowColor = kind === 'enter' ? 'rgba(110,240,160,0.8)' : 'rgba(255,210,130,0.65)'; ctx.shadowBlur = 12; }
   ctx.fillStyle = fill; rr(ctx, x, y, w, h, 9); ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = border; ctx.lineWidth = 1.4; rr(ctx, x + 0.7, y + 0.7, w - 1.4, h - 1.4, 8.3); ctx.stroke();
   ctx.fillStyle = 'rgba(255,255,255,0.18)'; rr(ctx, x + 6, y + 2, w - 12, 2.2, 1.1); ctx.fill(); ctx.fillStyle = txt; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  if (kind === 'enter') { ctx.font = `bold 11.5px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px'; ctx.fillText('ENTER', x + w / 2 + 4, y + h / 2 + 2); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.strokeStyle = txt; ctx.lineWidth = 2.1; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x + 9, y + h / 2 + 0.5); ctx.lineTo(x + 12.5, y + h / 2 + 4); ctx.lineTo(x + 18.5, y + h / 2 - 4); ctx.stroke(); }
-  else if (kind === 'back') { ctx.font = `bold 12px ${FONT.sans}`; ctx.fillText('DEL', x + w / 2 + 5, y + h / 2 + 1); ctx.beginPath(); ctx.moveTo(x + 11, y + h / 2); ctx.lineTo(x + 17, y + h / 2); ctx.lineTo(x + 22, y + h / 2 - 4.5); ctx.moveTo(x + 17, y + h / 2); ctx.lineTo(x + 22, y + h / 2 + 4.5); ctx.stroke(); }
+  if (kind === 'enter') { ctx.font = `bold 13px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px'; ctx.fillText('ENTER', x + w / 2 + 4, y + h / 2 + 2); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.strokeStyle = txt; ctx.lineWidth = 2.1; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x + 9, y + h / 2 + 0.5); ctx.lineTo(x + 12.5, y + h / 2 + 4); ctx.lineTo(x + 18.5, y + h / 2 - 4); ctx.stroke(); }
+  else if (kind === 'back') { ctx.font = `bold 13.5px ${FONT.sans}`; ctx.fillText('DEL', x + w / 2 + 5, y + h / 2 + 1); ctx.beginPath(); ctx.moveTo(x + 11, y + h / 2); ctx.lineTo(x + 17, y + h / 2); ctx.lineTo(x + 22, y + h / 2 - 4.5); ctx.moveTo(x + 17, y + h / 2); ctx.lineTo(x + 22, y + h / 2 + 4.5); ctx.stroke(); }
   else { ctx.font = `bold 22px ${FONT.mono}`; ctx.fillText(label, x + w / 2, y + h / 2 + 1.5); }
   ctx.restore(); regions.push({ id: `m:${id}`, rect: { x, y, w, h }, action: 'keypad', data });
 }
@@ -438,7 +438,7 @@ function keypadKey(ctx, ui, x, y, w, h, label, kind, action, data) {
 function drawKeypadModal(ctx, state, ui, t, nowMs) {
   backdrop(ctx, ui, 0.7); const x = 328, y = 54, w = 624, h = 520; frame(ctx, x, y, w, h); reg('card', x, y, w, h, 'noop'); titleText(ctx, 'DOOR KEYPAD  ·  LOCK 3', 640, y + 34, 24, { spacing: '2.2px' });
   const openLocks = (state.locks.silver ? 1 : 0) + (state.locks.gold ? 1 : 0) + (state.locks.keypad ? 1 : 0);
-  ctx.fillStyle = COLORS.muted; ctx.font = `500 10.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = COLORS.muted; ctx.font = `500 12px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(`Enter the four-digit code to release the last bolt  ·  locks open ${openLocks}/3`, 640, y + 57); const kp = ui.keypad; const shake = kp.shake || 0;
   const sx = shake > 0 ? Math.sin(nowMs * 0.055) * 7 * shake : 0; ctx.save(); ctx.translate(sx, 0);
   // LCD bezel.
@@ -458,7 +458,7 @@ function drawKeypadModal(ctx, state, ui, t, nowMs) {
   ctx.restore();
   // Status line.
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const msg = kp.msg || (kp.input.length === KEYPAD_LENGTH ? 'PRESS ENTER TO SUBMIT' : 'ENTER 4-DIGIT CODE');
-  ctx.fillStyle = kp.msg ? (kp.msgTone === 'bad' ? '#ff938a' : '#8ff0b0') : kp.input.length === KEYPAD_LENGTH ? '#8ceaff' : 'rgba(185,174,152,0.85)'; ctx.font = `600 10px ${FONT.mono}`;
+  ctx.fillStyle = kp.msg ? (kp.msgTone === 'bad' ? '#ff938a' : '#8ff0b0') : kp.input.length === KEYPAD_LENGTH ? '#8ceaff' : 'rgba(185,174,152,0.85)'; ctx.font = `600 11.5px ${FONT.mono}`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px'; ctx.fillText(msg, 640, y + 162); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   // Keys.
   const kw = 98, kh = 47, gx = 13, gy = 9; const gx0 = 640 - (3 * kw + 2 * gx) / 2, gy0 = y + 176;
@@ -467,7 +467,7 @@ function drawKeypadModal(ctx, state, ui, t, nowMs) {
     const col = i % 3, row = Math.floor(i / 3); keypadKey(ctx, ui, gx0 + col * (kw + gx), gy0 + row * (kh + gy), kw, kh, label, kind, data, data);
   }); ctx.restore(); button(ctx, ui, 'keyClear', 474, y + 408, 156, 38, 'CLEAR', 'secondary', { fontSize: 11, action: 'keyClear', r: 8 });
   button(ctx, ui, 'close', 650, y + 408, 156, 38, 'CLOSE', 'secondary', { fontSize: 11, action: 'close', r: 8 });
-  ctx.fillStyle = 'rgba(185,174,152,0.75)'; ctx.font = `500 9.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(185,174,152,0.75)'; ctx.font = `500 11px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('Click the keys or type 0–9  ·  Enter submits  ·  Backspace deletes  ·  Esc closes', 640, y + 472);
 }
 
@@ -492,7 +492,7 @@ function drawWin(ctx, state, ui) {
   ]; const tw = 148, tg = 12, tx0 = cx - (tw * 4 + tg * 3) / 2, ty = y + 113; tiles.forEach((tl, i) => {
     const tx = tx0 + i * (tw + tg); ctx.fillStyle = 'rgba(6,10,20,0.72)'; rr(ctx, tx, ty, tw, 72, 9); ctx.fill();
     ctx.strokeStyle = i === 3 ? hexA(rankCol, 0.75) : 'rgba(232,184,90,0.35)'; ctx.lineWidth = i === 3 ? 1.8 : 1.1; rr(ctx, tx + 0.6, ty + 0.6, tw - 1.2, 71 - 1.2, 8.4); ctx.stroke();
-    ctx.fillStyle = 'rgba(232,184,90,0.85)'; ctx.font = `bold 8px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
+    ctx.fillStyle = 'rgba(232,184,90,0.85)'; ctx.font = `bold 9.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px';
     ctx.fillText(tl.label, tx + tw / 2, ty + 16); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillStyle = tl.col; ctx.font = i === 3 ? `bold 34px ${FONT.serif}` : `bold 24px ${FONT.mono}`;
     if (i === 3) { ctx.shadowColor = rankCol; ctx.shadowBlur = 10; }
     ctx.fillText(tl.value, tx + tw / 2, ty + 45); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,255,255,0.06)'; rr(ctx, tx + 8, ty + 2, tw - 16, 1.6, 0.8); ctx.fill();
@@ -500,23 +500,23 @@ function drawWin(ctx, state, ui) {
 
   // Best time line.
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if (ui.newBest) {
-    ctx.fillStyle = '#ffe2a0'; ctx.font = `bold 11.5px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
+    ctx.fillStyle = '#ffe2a0'; ctx.font = `bold 13px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px';
     ctx.fillText(`★  NEW BEST TIME  ·  ${formatTime(ui.bestTime ?? state.elapsedSeconds)}  ·  SAVED LOCALLY  ★`, cx, y + 207); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   } else {
-    ctx.fillStyle = COLORS.muted; ctx.font = `600 11px ${FONT.sans}`; ctx.fillText(`BEST ESCAPE  ·  ${formatTime(ui.bestTime ?? state.elapsedSeconds)}`, cx, y + 207);
+    ctx.fillStyle = COLORS.muted; ctx.font = `600 12.5px ${FONT.sans}`; ctx.fillText(`BEST ESCAPE  ·  ${formatTime(ui.bestTime ?? state.elapsedSeconds)}`, cx, y + 207);
   }
 
   // Achievements.
-  const earned = ACHIEVEMENTS.filter((a) => state.achievements.includes(a.id)); ctx.fillStyle = COLORS.gold; ctx.font = `bold 9.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const earned = ACHIEVEMENTS.filter((a) => state.achievements.includes(a.id)); ctx.fillStyle = COLORS.gold; ctx.font = `bold 11px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   if ('letterSpacing' in ctx) ctx.letterSpacing = '1.4px'; ctx.fillText('ACHIEVEMENTS', x + 36, y + 230); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.fillStyle = COLORS.muted; ctx.font = `600 9.5px ${FONT.mono}`; ctx.textAlign = 'right'; ctx.fillText(`${earned.length} / ${ACHIEVEMENTS.length} EARNED`, x + w - 36, y + 230);
+  ctx.fillStyle = COLORS.muted; ctx.font = `600 11px ${FONT.mono}`; ctx.textAlign = 'right'; ctx.fillText(`${earned.length} / ${ACHIEVEMENTS.length} EARNED`, x + w - 36, y + 230);
   ctx.strokeStyle = 'rgba(232,184,90,0.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + 36, y + 240); ctx.lineTo(x + w - 36, y + 240); ctx.stroke();
   const chipW = 300, chipH = 40, gapX = 12, gapY = 6, gx0 = cx - (chipW * 2 + gapX) / 2, gy0 = y + 248; ACHIEVEMENTS.forEach((a, i) => {
     const col = i % 2, row = Math.floor(i / 2); const ax = gx0 + col * (chipW + gapX), ay = gy0 + row * (chipH + gapY); const on = state.achievements.includes(a.id);
     ctx.fillStyle = on ? 'rgba(62,48,24,0.72)' : 'rgba(11,16,30,0.7)'; rr(ctx, ax, ay, chipW, chipH, 8); ctx.fill();
     ctx.strokeStyle = on ? 'rgba(255,214,130,0.72)' : 'rgba(110,124,150,0.25)'; ctx.lineWidth = 1; rr(ctx, ax + 0.5, ay + 0.5, chipW - 1, chipH - 1, 7.5); ctx.stroke();
     ctx.fillStyle = on ? 'rgba(255,214,130,0.15)' : 'rgba(90,100,125,0.1)'; ctx.beginPath(); ctx.arc(ax + 22, ay + chipH / 2, 14, 0, TAU); ctx.fill();
-    drawAchIcon(ctx, a.icon, ax + 22, ay + chipH / 2, 18, on); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = on ? '#ffe8b8' : '#8d95a3'; ctx.font = `bold 10.5px ${FONT.sans}`;
+    drawAchIcon(ctx, a.icon, ax + 22, ay + chipH / 2, 18, on); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = on ? '#ffe8b8' : '#8d95a3'; ctx.font = `bold 12px ${FONT.sans}`;
     ctx.fillText(a.name, ax + 44, ay + 13.5); ctx.fillStyle = on ? 'rgba(226,206,170,0.8)' : 'rgba(120,130,148,0.75)'; ctx.font = `500 8.4px ${FONT.sans}`;
     ctx.fillText(fit(ctx, a.desc, chipW - 86), ax + 44, ay + 27); if (on) {
       ctx.fillStyle = '#7be08a'; ctx.beginPath(); ctx.arc(ax + chipW - 18, ay + chipH / 2, 7.5, 0, TAU); ctx.fill();
@@ -529,7 +529,7 @@ function drawWin(ctx, state, ui) {
 
   button(ctx, ui, 'again', 404, y + 444, 228, 50, 'PLAY AGAIN', 'primary', { fontSize: 14.5, spacing: '2px', action: 'again', r: 11 });
   button(ctx, ui, 'menu', 648, y + 444, 228, 50, 'MAIN MENU', 'secondary', { fontSize: 13, spacing: '1.6px', action: 'menu', r: 11 });
-  ctx.fillStyle = 'rgba(185,174,152,0.82)'; ctx.font = `italic 500 10px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(185,174,152,0.82)'; ctx.font = `italic 500 11.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('Every lock opened, every secret found. Fancy another midnight?', cx, y + 520);
 }
 

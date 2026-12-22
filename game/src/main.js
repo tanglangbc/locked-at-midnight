@@ -3,7 +3,7 @@
 import { VIEW, HOTSPOTS, clamp, easeInOut, easeOutCubic } from './config.js'; import { RNG, parseSeed } from './random.js';
 import { createState, selectItem, addLog, getObjectives, allLocksOpen, computeRank, checkAchievements } from './state.js';
 import { interact, attemptSafe, attemptKeypad, requestHint, adjustDial, normalizeDial, KEYPAD_LENGTH } from './puzzles.js'; import { createSceneData, drawRoom } from './room-art.js';
-import { drawHud, hitHud, drawHotspotHighlight, drawHotspotTooltip } from './hud.js'; import { drawModal, hitModalCircle } from './modals.js'; import { SoundEngine } from './audio.js';
+import { drawHud, hitHud, drawHotspotHighlight, drawHotspotTooltip, drawHotspotBadges, drawGuideArrows } from './hud.js'; import { drawModal, hitModalCircle } from './modals.js'; import { SoundEngine } from './audio.js';
 import { ParticleSystem } from './particles.js'; import { attachInput, hitHotspot, getHotspot, cycleHotspot, arrowHotspot } from './input.js';
 import { loadSave, recordRun, recordAchievements } from './save.js'; import { applyShot, isShotName } from './shots.js';
 
@@ -360,7 +360,7 @@ function render(now) {
     clockDrawer: ramp(ui.clockWoundAt, 0.75),
     safeOpen: rampIO(ui.safeOpenedAt, 0.7),
     doorOpen: ui.doorOpen || 0,
-  }; drawRoom(ctx, state, env); particles.draw(ctx, ui.t); drawHotspotHighlight(ctx, state, ui, ui.t); drawHud(ctx, state, ui, { objectives: getObjectives(state) });
+  }; drawRoom(ctx, state, env); particles.draw(ctx, ui.t); drawHotspotBadges(ctx, state, ui); drawHotspotHighlight(ctx, state, ui, ui.t); drawGuideArrows(ctx, state, ui); drawHud(ctx, state, ui, { objectives: getObjectives(state) });
   if (ui.modal) drawModal(ctx, state, ui, { t: ui.t, nowMs: now }); drawHotspotTooltip(ctx, state, ui); particles.drawFlash(ctx);
 }
 

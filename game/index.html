@@ -15,7 +15,8 @@
     body {
       display: flex; align-items: center; justify-content: center;
       background:
-        radial-gradient(ellipse at 50% 42%, #172036 0%, #090d19 48%, #03050a 100%);
+        radial-gradient(ellipse at 50% 38%, #2a3350 0%, #141b30 46%, #0a0e1a 100%),
+        linear-gradient(180deg, #1a2138 0%, #0a0e1a 100%);
       -webkit-user-select: none; user-select: none;
       touch-action: none;
     }
@@ -31,6 +32,16 @@
       image-rendering: auto;
       -webkit-tap-highlight-color: transparent;
     }
+    #rotateHint {
+      display: none; position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+      color: #ffe2a0; background: rgba(11, 15, 27, 0.88); border: 1px solid rgba(232, 184, 90, 0.55);
+      border-radius: 999px; padding: 9px 18px; font-size: 15px; font-weight: 600; letter-spacing: 0.4px;
+      white-space: nowrap; pointer-events: none; z-index: 5;
+    }
+    @media (orientation: portrait) {
+      #rotateHint { display: block; }
+      canvas#game { border-radius: 0; }
+    }
     noscript {
       position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
       color: #f4ead2; font-size: 18px; text-align: center; padding: 24px;
@@ -44,6 +55,7 @@
     </canvas>
     <noscript>Locked at Midnight needs JavaScript enabled to draw the Clockmaker's Study and run its puzzles.</noscript>
   </div>
+  <div id="rotateHint">↻ Rotate your phone for a bigger view</div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

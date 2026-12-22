@@ -25,10 +25,13 @@ If your browser restricts ES modules over `file://`, use the server above. Logic
 
 ## How to play
 
-1. **Click glowing objects** in the room to inspect them or collect what they hide. Hovering shows
-   a golden focus ring, a label tooltip and a pointer cursor.
-2. **Click a satchel item** at the bottom (or press its number key, 1–8) to select it, then click its
-   target in the room. Click it again, right-click, or press Esc to drop it.
+1. **Follow the numbered badges.** Every clickable object carries the same brass disc; the eight
+   puzzle-chain objects are numbered 1–8 to match the objective list (gold = current target,
+   green = done, grey = not yet), and a dashed guide arrow links the current objective row to its
+   badge. Hovering shows a golden focus ring, a label tooltip and a pointer cursor.
+2. **Click a satchel item** at the bottom (or press its number key, 1–8) to select it — each item
+   carries a chip with the badge number it belongs to, and a dashed arrow points from the slot to
+   that badge. Click the badge to use it; click the item again, right-click, or press Esc to drop it.
 3. **Every code is in plain sight.** Use hints only if you are stuck: they are tiered (nudge → guide
    → answer) and each press counts toward your final stats.
 4. **Open all three locks** on the heavy door: silver keyhole, golden keyhole, then the keypad.

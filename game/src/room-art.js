@@ -704,6 +704,21 @@ export function drawPainting(ctx, state, t) {
     ctx.closePath(); ctx.fill(); ctx.fillStyle = '#2a1a10'; ctx.beginPath(); ctx.arc(0, 0, gr * 0.32, 0, TAU); ctx.fill();
     ctx.strokeStyle = '#7a501c'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, gr * 0.58, 0, TAU); ctx.stroke(); ctx.restore();
   }; gear(738, 212, 13, 10, 0.2); gear(754, 224, 8, 8, 0.6); gear(724, 222, 6, 7, 0.1);
+  // Painterly modelling: cheek shadow, brow shade, coat folds, warm glaze.
+  ctx.fillStyle = 'rgba(90,50,30,0.20)'; ctx.beginPath(); ctx.ellipse(826, 142, 10, 18, 0.25, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(255,230,200,0.16)'; ctx.beginPath(); ctx.ellipse(802, 122, 9, 13, -0.2, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,80,55,0.4)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(800, 116); ctx.quadraticCurveTo(812, 113, 824, 116); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(798, 144); ctx.quadraticCurveTo(802, 150, 799, 154); ctx.moveTo(826, 144); ctx.quadraticCurveTo(822, 150, 825, 154); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 1.2;
+  for (const fx of [762, 778, 846, 862]) { ctx.beginPath(); ctx.moveTo(fx, 216); ctx.quadraticCurveTo(fx + 3, 240, fx - 2, 262); ctx.stroke(); }
+  ctx.strokeStyle = 'rgba(210,190,160,0.14)';
+  for (const fx of [770, 854]) { ctx.beginPath(); ctx.moveTo(fx, 214); ctx.quadraticCurveTo(fx + 3, 238, fx - 1, 260); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(70,20,26,0.35)'; ctx.beginPath(); ctx.ellipse(812, 246, 13, 17, 0, 0, TAU); ctx.fill();
+  // Curtain drape + book spines behind the sitter (scholar's study, not blank).
+  ctx.fillStyle = 'rgba(88,26,38,0.5)'; ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x + 30, c.y); ctx.quadraticCurveTo(c.x + 16, c.y + 70, c.x + 24, c.y + 128); ctx.lineTo(c.x, c.y + 128); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(c.x + 7 + i * 8, c.y); ctx.quadraticCurveTo(c.x + 4 + i * 8, c.y + 64, c.x + 9 + i * 8, c.y + 126); ctx.stroke(); }
   // Paint texture strokes and ageing varnish.
   ctx.strokeStyle = 'rgba(255,220,160,0.06)'; ctx.lineWidth = 2; for (let i = 0; i < 9; i++) { ctx.beginPath(); ctx.moveTo(c.x + 8 + i * 24, c.y); ctx.lineTo(c.x + i * 24 - 8, c.y + c.h); ctx.stroke(); }
   ctx.fillStyle = rg(ctx, 812, 150, 60, 190, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(8,6,10,0.48)']]); ctx.fillRect(c.x, c.y, c.w, c.h);
@@ -737,8 +752,8 @@ export function drawPainting(ctx, state, t) {
 function drawSafe(ctx, state, env) {
   const g = GEO.safe, e = easeInOut(clamp(env.safeOpen, 0, 1)); const cx = g.dialX, cy = g.dialY; ctx.fillStyle = 'rgba(0,0,0,0.5)'; rr(ctx, g.x - 2, g.y + 4, g.w + 12, g.h + 8, 8); ctx.fill();
   // Wall frame and recess.
-  ctx.fillStyle = lg(ctx, g.x - 8, g.y - 8, g.x + g.w + 8, g.y + g.h + 8, [[0, '#465260'], [0.35, '#1e242c'], [0.7, '#333d49'], [1, '#12161c']]);
-  rr(ctx, g.x - 9, g.y - 9, g.w + 18, g.h + 18, 8); ctx.fill(); ctx.strokeStyle = 'rgba(180,205,230,0.3)'; ctx.lineWidth = 1.4; rr(ctx, g.x - 7, g.y - 7, g.w + 14, g.h + 14, 6); ctx.stroke();
+  ctx.fillStyle = lg(ctx, g.x - 8, g.y - 8, g.x + g.w + 8, g.y + g.h + 8, [[0, '#8a6a34'], [0.35, '#4a3517'], [0.7, '#6e5527'], [1, '#2e2008']]);
+  rr(ctx, g.x - 9, g.y - 9, g.w + 18, g.h + 18, 8); ctx.fill(); ctx.strokeStyle = 'rgba(255,226,160,0.45)'; ctx.lineWidth = 1.4; rr(ctx, g.x - 7, g.y - 7, g.w + 14, g.h + 14, 6); ctx.stroke();
   ctx.fillStyle = '#0a0c10'; rr(ctx, g.x, g.y, g.w, g.h, 5); ctx.fill();
   // Cavity interior.
   if (e > 0.02) {
@@ -754,33 +769,33 @@ function drawSafe(ctx, state, env) {
   const sx = Math.max(0.12, 1 - 0.88 * e); ctx.translate(g.x, -3 * e); ctx.scale(sx, 1); ctx.translate(-g.x, 0);
   if (e > 0.03) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; rr(ctx, g.x + 2, g.y + 3, g.w - 2, g.h - 2, 5); ctx.fill(); }
   // Door slab.
-  rr(ctx, g.x, g.y, g.w, g.h, 5); ctx.fillStyle = lg(ctx, g.x, g.y, g.x + g.w, g.y + g.h, [[0, '#5d6b7a'], [0.25, '#3b4653'], [0.6, '#2b333e'], [0.85, '#37414d'], [1, '#1a2028']]); ctx.fill();
-  ctx.strokeStyle = 'rgba(200,220,240,0.42)'; ctx.lineWidth = 1.5; rr(ctx, g.x + 2, g.y + 2, g.w - 4, g.h - 4, 4); ctx.stroke();
+  rr(ctx, g.x, g.y, g.w, g.h, 5); ctx.fillStyle = lg(ctx, g.x, g.y, g.x + g.w, g.y + g.h, [[0, '#5a4a38'], [0.25, '#3d3122'], [0.6, '#2c2318'], [0.85, '#3a2e1e'], [1, '#1c1409']]); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,226,160,0.5)'; ctx.lineWidth = 1.5; rr(ctx, g.x + 2, g.y + 2, g.w - 4, g.h - 4, 4); ctx.stroke();
   ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.4; rr(ctx, g.x + 6.5, g.y + 6.5, g.w - 13, g.h - 13, 3); ctx.stroke();
   // Brushed steel streaks.
   ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
   for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.moveTo(g.x + 8, g.y + 10 + i * 8.4); ctx.lineTo(g.x + g.w - 8, g.y + 10 + i * 8.4); ctx.stroke(); }
   // Rivets.
   for (const [rx, ry] of [[g.x + 11, g.y + 11], [g.x + g.w - 11, g.y + 11], [g.x + 11, g.y + g.h - 11], [g.x + g.w - 11, g.y + g.h - 11]]) {
-    ctx.fillStyle = '#10151b'; ctx.beginPath(); ctx.arc(rx, ry, 3.3, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(190,210,235,0.6)'; ctx.beginPath(); ctx.arc(rx - 0.8, ry - 0.8, 1.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e8b85a'; ctx.beginPath(); ctx.arc(rx, ry, 3.3, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,246,220,0.75)'; ctx.beginPath(); ctx.arc(rx - 0.8, ry - 0.8, 1.5, 0, TAU); ctx.fill();
   }
   // Hinges.
   for (const hy of [g.y + 24, g.y + g.h - 34]) {
     ctx.fillStyle = '#141a21'; rr(ctx, g.x - 2, hy, 8, 18, 2); ctx.fill(); ctx.fillStyle = 'rgba(190,210,235,0.35)'; ctx.fillRect(g.x + 1, hy + 2, 1.5, 14);
   }
   // Label plate.
-  ctx.fillStyle = lg(ctx, 0, g.y + 10, 0, g.y + 24, [[0, '#d7e2ee'], [0.5, '#7b8897'], [1, '#3c4652']]); rr(ctx, cx - 22, g.y + 10, 44, 14, 2); ctx.fill();
-  ctx.fillStyle = '#1a2028'; ctx.font = `bold 8px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('SAFE', cx, g.y + 17.6);
+  ctx.fillStyle = lg(ctx, 0, g.y + 10, 0, g.y + 24, [[0, '#ffe9a8'], [0.5, '#c9963f'], [1, '#7a521e']]); rr(ctx, cx - 22, g.y + 10, 44, 14, 2); ctx.fill();
+  ctx.fillStyle = '#2a1a08'; ctx.font = `bold 8.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('SAFE', cx, g.y + 17.6);
   // Status LED.
   const led = state.flags.safeOpened ? '#62e08a' : '#ff6b5e';
   ctx.fillStyle = led; ctx.shadowColor = led; ctx.shadowBlur = 6; ctx.beginPath(); ctx.arc(g.x + g.w - 16, g.y + 15, 2.6, 0, TAU); ctx.fill(); ctx.shadowBlur = 0;
   // Dial.
   ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(cx + 1.5, cy + 2.5, 26, 0, TAU); ctx.fill();
-  ctx.fillStyle = rg(ctx, cx - 8, cy - 9, 2, 29, [[0, '#f4f8fc'], [0.35, '#a8b6c6'], [0.72, '#566372'], [1, '#232b35']]); ctx.beginPath(); ctx.arc(cx, cy, 25, 0, TAU); ctx.fill();
+  ctx.fillStyle = rg(ctx, cx - 8, cy - 9, 2, 29, [[0, '#fff3c4'], [0.35, '#e0ad52'], [0.72, '#8a5c24'], [1, '#3a2610']]); ctx.beginPath(); ctx.arc(cx, cy, 25, 0, TAU); ctx.fill();
   ctx.strokeStyle = '#151b22'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, 25, 0, TAU); ctx.stroke(); ctx.strokeStyle = '#222a34'; ctx.lineWidth = 1.6; for (let i = 0; i < 16; i++) {
     const a = (i / 16) * TAU, r0 = 19.5, r1 = 23.5; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke();
   }
-  ctx.fillStyle = rg(ctx, cx - 5, cy - 6, 1, 18, [[0, '#66788c'], [0.45, '#26303c'], [1, '#0c1117']]); ctx.beginPath(); ctx.arc(cx, cy, 16.5, 0, TAU); ctx.fill();
+  ctx.fillStyle = rg(ctx, cx - 5, cy - 6, 1, 18, [[0, '#a5732c'], [0.45, '#4a3517'], [1, '#1c1206']]); ctx.beginPath(); ctx.arc(cx, cy, 16.5, 0, TAU); ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(cx, cy, 13.5, 3.5, 5.0); ctx.stroke();
   // Dial pointer notch.
   ctx.fillStyle = '#e8b85a'; ctx.beginPath(); ctx.moveTo(cx, cy - 18); ctx.lineTo(cx - 3.5, cy - 24); ctx.lineTo(cx + 3.5, cy - 24); ctx.closePath(); ctx.fill();
@@ -803,12 +818,12 @@ function drawVent(ctx, state, env) {
   ctx.save();
   // Panel swings from its bottom-left hinge.
   ctx.translate(g.x, g.y + g.h - 2); ctx.rotate(-0.62 * e); ctx.translate(-2 * e, -g.h * (1 - e) - 2 * e); if (e > 0.03) { ctx.fillStyle = 'rgba(0,0,0,0.4)'; rr(ctx, 2, 3, g.w, g.h, 3); ctx.fill(); }
-  ctx.fillStyle = lg(ctx, 0, 0, g.w, g.h, [[0, '#5f6c7b'], [0.4, '#3a4450'], [0.75, '#2a323c'], [1, '#4a5664']]); rr(ctx, 0, 0, g.w, g.h, 3); ctx.fill();
-  ctx.strokeStyle = 'rgba(200,220,240,0.35)'; ctx.lineWidth = 1.2; rr(ctx, 1.5, 1.5, g.w - 3, g.h - 3, 2); ctx.stroke();
+  ctx.fillStyle = lg(ctx, 0, 0, g.w, g.h, [[0, '#8a6a34'], [0.4, '#5e471f'], [0.75, '#42300f'], [1, '#6e5527']]); rr(ctx, 0, 0, g.w, g.h, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,226,160,0.45)'; ctx.lineWidth = 1.2; rr(ctx, 1.5, 1.5, g.w - 3, g.h - 3, 2); ctx.stroke();
   ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1; rr(ctx, 5, 5, g.w - 10, g.h - 10, 2); ctx.stroke();
   // Louvres.
   for (let i = 0; i < 6; i++) {
-    const ly = 11 + i * 7.2; ctx.fillStyle = 'rgba(0,0,0,0.65)'; rr(ctx, 9, ly, g.w - 18, 4.4, 2); ctx.fill(); ctx.fillStyle = 'rgba(160,185,210,0.5)'; ctx.fillRect(10, ly + 3.5, g.w - 20, 1.3);
+    const ly = 11 + i * 7.2; ctx.fillStyle = 'rgba(0,0,0,0.65)'; rr(ctx, 9, ly, g.w - 18, 4.4, 2); ctx.fill(); ctx.fillStyle = 'rgba(255,226,160,0.5)'; ctx.fillRect(10, ly + 3.5, g.w - 20, 1.3);
   }
   // Screws.
   for (const [sx, sy] of [[6, 6], [g.w - 6, 6], [6, g.h - 6], [g.w - 6, g.h - 6]]) {
@@ -820,16 +835,20 @@ function drawVent(ctx, state, env) {
 
 function drawFuseBox(ctx, state, t) {
   const g = GEO.fusebox, on = state.flags.powerOn; ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, g.x + 3, g.y + 5, g.w, g.h, 4); ctx.fill();
-  ctx.fillStyle = lg(ctx, g.x, g.y, g.x + g.w, g.y + g.h, [[0, '#5f6b78'], [0.3, '#3a444f'], [0.7, '#28303a'], [1, '#1a2028']]); rr(ctx, g.x, g.y, g.w, g.h, 4); ctx.fill();
-  ctx.strokeStyle = 'rgba(190,215,240,0.35)'; ctx.lineWidth = 1.3; rr(ctx, g.x + 1.5, g.y + 1.5, g.w - 3, g.h - 3, 3); ctx.stroke();
-  ctx.fillStyle = lg(ctx, g.x + 6, g.y + 6, g.x + g.w - 6, g.y + g.h - 6, [[0, '#2c3540'], [0.5, '#1d242d'], [1, '#262e38']]); rr(ctx, g.x + 6, g.y + 6, g.w - 12, g.h - 12, 3); ctx.fill();
+  // Wooden cabinet carcass with a brass inner plate (matches the study).
+  ctx.fillStyle = lg(ctx, g.x, g.y, g.x + g.w, g.y + g.h, [[0, '#7a4a26'], [0.3, '#54331a'], [0.7, '#3a2210'], [1, '#241408']]); rr(ctx, g.x, g.y, g.w, g.h, 4); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,220,160,0.4)'; ctx.lineWidth = 1.3; rr(ctx, g.x + 1.5, g.y + 1.5, g.w - 3, g.h - 3, 3); ctx.stroke();
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(g.x + 3, g.y + 14 + i * 20); ctx.quadraticCurveTo(g.x + g.w / 2, g.y + 17 + i * 20, g.x + g.w - 3, g.y + 14 + i * 20); ctx.stroke(); }
+  ctx.fillStyle = lg(ctx, g.x + 6, g.y + 6, g.x + g.w - 6, g.y + g.h - 6, [[0, '#8a6a34'], [0.5, '#5e471f'], [1, '#6e5527']]); rr(ctx, g.x + 6, g.y + 6, g.w - 12, g.h - 12, 3); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,236,180,0.35)'; ctx.lineWidth = 1; rr(ctx, g.x + 7.5, g.y + 7.5, g.w - 15, g.h - 15, 2.5); ctx.stroke();
   ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; rr(ctx, g.x + 6, g.y + 6, g.w - 12, g.h - 12, 3); ctx.stroke();
   // Label.
-  ctx.fillStyle = on ? '#d9ffe2' : '#f0d28a'; ctx.font = `bold 7.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FUSE BOX', g.x + g.w / 2, g.y + 17);
+  ctx.fillStyle = on ? '#eaffef' : '#ffe9b8'; ctx.font = `bold 8.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('FUSE BOX', g.x + g.w / 2, g.y + 17);
   ctx.strokeStyle = 'rgba(232,184,90,0.4)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(g.x + 11, g.y + 24); ctx.lineTo(g.x + g.w - 11, g.y + 24); ctx.stroke();
   // Fuse window.
   const vx = g.x + 16, vy = g.y + 34, vw = 26, vh = 28; ctx.fillStyle = '#070b0e'; rr(ctx, vx, vy, vw, vh, 4); ctx.fill();
-  ctx.strokeStyle = 'rgba(160,190,210,0.4)'; ctx.lineWidth = 1.3; rr(ctx, vx, vy, vw, vh, 4); ctx.stroke(); if (on) {
+  ctx.strokeStyle = 'rgba(255,226,160,0.65)'; ctx.lineWidth = 1.6; rr(ctx, vx, vy, vw, vh, 4); ctx.stroke(); if (on) {
     ctx.fillStyle = rg(ctx, vx + vw / 2, vy + vh / 2, 1, 20, [[0, 'rgba(180,255,210,0.95)'], [0.45, 'rgba(60,200,150,0.55)'], [1, 'rgba(10,40,40,0.2)']]);
     rr(ctx, vx + 2, vy + 2, vw - 4, vh - 4, 3); ctx.fill();
   }
@@ -849,12 +868,17 @@ function drawFuseBox(ctx, state, t) {
   const l1 = on ? '#62e08a' : '#ff6b5e', l2 = on ? '#7fe7ff' : '#57302c'; for (const [px, py, col] of [[g.x + 14, g.y + g.h - 16, l1], [g.x + 26, g.y + g.h - 16, l2]]) {
     ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = on ? 7 : 3; ctx.beginPath(); ctx.arc(px, py, 2.6, 0, TAU); ctx.fill(); ctx.shadowBlur = 0;
   }
-  // Small warning sticker.
-  ctx.fillStyle = '#e8b85a'; ctx.beginPath(); ctx.moveTo(g.x + g.w - 20, g.y + g.h - 25); ctx.lineTo(g.x + g.w - 11, g.y + g.h - 11); ctx.lineTo(g.x + g.w - 29, g.y + g.h - 11); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#20140a'; ctx.font = `bold 8px ${FONT.sans}`; ctx.fillText('!', g.x + g.w - 20, g.y + g.h - 14.5);
+  // Engraved brass lightning plate (no modern warning sticker).
+  ctx.fillStyle = lg(ctx, 0, g.y + g.h - 28, 0, g.y + g.h - 9, [[0, '#ffe9a8'], [0.5, '#c9963f'], [1, '#7a521e']]);
+  ctx.beginPath(); ctx.arc(g.x + g.w - 20, g.y + g.h - 18, 9.5, 0, TAU); ctx.fill();
+  ctx.strokeStyle = 'rgba(58,38,12,0.85)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.arc(g.x + g.w - 20, g.y + g.h - 18, 8.6, 0, TAU); ctx.stroke();
+  ctx.fillStyle = '#3a2610'; ctx.beginPath();
+  const bx0 = g.x + g.w - 20, by0 = g.y + g.h - 18;
+  ctx.moveTo(bx0 + 2.5, by0 - 6); ctx.lineTo(bx0 - 3, by0 + 1); ctx.lineTo(bx0 - 0.2, by0 + 1); ctx.lineTo(bx0 - 2.5, by0 + 6); ctx.lineTo(bx0 + 3, by0 - 1); ctx.lineTo(bx0 + 0.2, by0 - 1); ctx.closePath(); ctx.fill();
   // Corner screws.
   for (const [sx, sy] of [[g.x + 5, g.y + 5], [g.x + g.w - 5, g.y + 5], [g.x + 5, g.y + g.h - 5], [g.x + g.w - 5, g.y + g.h - 5]]) {
-    ctx.fillStyle = '#7c8896'; ctx.beginPath(); ctx.arc(sx, sy, 2, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e8b85a'; ctx.beginPath(); ctx.arc(sx, sy, 2.2, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#3a2610'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(sx - 1.4, sy); ctx.lineTo(sx + 1.4, sy); ctx.stroke();
   }
   if (on) {
     ctx.strokeStyle = `rgba(123,224,138,${0.35 + 0.15 * Math.sin(t * 3)})`; ctx.lineWidth = 1.8; rr(ctx, g.x, g.y, g.w, g.h, 4); ctx.stroke();
@@ -863,7 +887,8 @@ function drawFuseBox(ctx, state, t) {
 
 // ---------- Telescope ----------
 function drawTelescope(ctx, env) {
-  const { t, reduced } = env; const hub = { x: 960, y: 458 }; ctx.fillStyle = 'rgba(0,0,0,0.36)'; ctx.beginPath(); ctx.ellipse(962, 598, 56, 9, 0, 0, TAU); ctx.fill();
+  const { t, reduced } = env; const hub = { x: 938, y: 458 }; ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.ellipse(938, 600, 62, 10, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(938, 596, 44, 7, 0, 0, TAU); ctx.fill();
   // Tripod legs.
   const drawLeg = (x0, y0, x1, y1, w0, w1, dark) => {
     const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy), nx = -dy / len, ny = dx / len; ctx.beginPath(); ctx.moveTo(x0 + nx * w0, y0 + ny * w0); ctx.lineTo(x1 + nx * w1, y1 + ny * w1);
@@ -872,12 +897,12 @@ function drawTelescope(ctx, env) {
     ctx.strokeStyle = 'rgba(255,210,150,0.22)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     ctx.fillStyle = '#c9963f'; ctx.beginPath(); ctx.ellipse(x1, y1 + 1, 6, 3.2, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = 'rgba(255,235,180,0.5)'; ctx.beginPath(); ctx.ellipse(x1 - 1.5, y1, 2.5, 1.2, 0, 0, TAU); ctx.fill();
-  }; drawLeg(hub.x, hub.y + 4, 960, 594, 4.5, 2.6, true); drawLeg(hub.x, hub.y + 4, 922, 590, 5.5, 3.2, false); drawLeg(hub.x, hub.y + 4, 998, 590, 5.5, 3.2, false);
+  }; drawLeg(hub.x, hub.y + 4, 938, 594, 4.5, 2.6, true); drawLeg(hub.x, hub.y + 4, 902, 590, 5.5, 3.2, false); drawLeg(hub.x, hub.y + 4, 976, 590, 5.5, 3.2, false);
   // Cross brace and hub.
-  ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(936, 540); ctx.lineTo(986, 540); ctx.stroke();
+  ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(915, 540); ctx.lineTo(963, 540); ctx.stroke();
   ctx.fillStyle = rg(ctx, hub.x - 3, hub.y - 15, 1, 11, [[0, '#fff0b8'], [0.5, '#d9a84a'], [1, '#5a3812']]); ctx.beginPath(); ctx.arc(hub.x, hub.y + 12, 7, 0, TAU); ctx.fill();
   // Barrel.
-  const cx = 955, cy = 432, ang = Math.atan2(-0.94, -0.35); ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(ctx, -108, -8, 224, 30, 14); ctx.fill();
+  const cx = 933, cy = 432, ang = Math.atan2(-0.94, -0.35); ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang); ctx.fillStyle = 'rgba(0,0,0,0.3)'; rr(ctx, -108, -8, 224, 30, 14); ctx.fill();
   // Main tube.
   ctx.fillStyle = lg(ctx, 0, -13, 0, 13, [[0, '#5a3a16'], [0.2, '#f7d88c'], [0.45, '#d9a84a'], [0.75, '#8a5c24'], [1, '#3a2410']]); rr(ctx, -102, -12, 204, 24, 6); ctx.fill();
   // Objective bell.
@@ -904,18 +929,19 @@ function drawTelescope(ctx, env) {
   const tw = 0.5 + 0.5 * Math.sin(t * 2.2 + 1); ctx.strokeStyle = `rgba(220,245,255,${0.25 + 0.5 * tw})`; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(-124, -4); ctx.lineTo(-104, -4); ctx.moveTo(-114, -14); ctx.lineTo(-114, 6); ctx.stroke(); ctx.restore();
   // Yoke connecting hub to tube.
-  ctx.strokeStyle = '#7a521e'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(955, 442); ctx.lineTo(960, 468); ctx.stroke(); ctx.strokeStyle = '#e8b85a'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(955, 442); ctx.lineTo(960, 468); ctx.stroke();
+  ctx.strokeStyle = '#7a521e'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(933, 442); ctx.lineTo(938, 468); ctx.stroke(); ctx.strokeStyle = '#e8b85a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(933, 442); ctx.lineTo(938, 468); ctx.stroke();
 }
 
 // ---------- Potted plant ----------
 function drawPlant(ctx, state, env) {
-  const { t, reduced } = env; const g = GEO.plant, cx = g.cx; ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(cx + 4, 601, 36, 8, 0, 0, TAU); ctx.fill(); const leaves = [
-    { a: -166, l: 58, w: 13, back: true }, { a: -148, l: 74, w: 15, back: true },
-    { a: -104, l: 92, w: 20, back: true }, { a: -30, l: 66, w: 15, back: true },
-    { a: -12, l: 54, w: 12, back: true }, { a: -132, l: 82, w: 17 },
-    { a: -78, l: 96, w: 20 }, { a: -52, l: 84, w: 17 }, { a: -116, l: 70, w: 16 },
-    { a: -64, l: 62, w: 14 }, { a: -42, l: 54, w: 12 },
+  const { t, reduced } = env; const g = GEO.plant, cx = g.cx; ctx.fillStyle = 'rgba(0,0,0,0.52)'; ctx.beginPath(); ctx.ellipse(cx + 3, 603, 40, 9, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.ellipse(cx, 599, 28, 6, 0, 0, TAU); ctx.fill(); const leaves = [
+    { a: -162, l: 46, w: 12, back: true }, { a: -146, l: 60, w: 14, back: true },
+    { a: -104, l: 76, w: 18, back: true }, { a: -34, l: 52, w: 13, back: true },
+    { a: -16, l: 42, w: 11, back: true }, { a: -130, l: 68, w: 15 },
+    { a: -80, l: 80, w: 18 }, { a: -54, l: 70, w: 15 }, { a: -114, l: 58, w: 14 },
+    { a: -66, l: 52, w: 13 }, { a: -44, l: 44, w: 11 },
   ]; ctx.save(); ctx.translate(cx, g.y + 2); leaves.forEach((lf, i) => {
     const sway = Math.sin(t * 1.15 + i * 1.37) * 0.045 * (reduced ? 0.25 : 1); const a = (lf.a * Math.PI) / 180 + sway; const L = lf.l, W = lf.w; ctx.save(); ctx.rotate(a);
     const gx = ctx.createLinearGradient(0, 0, L, 0); if (lf.back) { gx.addColorStop(0, '#0e3a24'); gx.addColorStop(0.55, '#1c5a36'); gx.addColorStop(1, '#14442c'); }
@@ -1234,6 +1260,16 @@ export function drawRoom(ctx, state, env = {}) {
     t: 0, reduced: false, drawerOpen: 0, clockDrawer: 0, safeOpen: 0, ventOpen: 0, doorOpen: 0,
     ...env, scene: env.scene || _fallbackScene,
   }; e.lampOn = state.flags.powerOn; drawWall(ctx, e.t); drawFloor(ctx); drawWindow(ctx, { stars: e.scene.stars, reducedMotion: e.reduced }, e.t); drawCurtains(ctx, e.t); drawRug(ctx);
+  // Contact shadows ground every piece of furniture on the floorboards.
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  for (const [sx, sy, sw, sh] of [[103, 568, 96, 10], [303, 588, 52, 9], [506, 556, 176, 12], [712, 582, 54, 9], [1181, 618, 92, 10]]) {
+    ctx.beginPath(); ctx.ellipse(sx, sy, sw, sh, 0, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  for (const [sx, sy, sw, sh] of [[103, 562, 76, 7], [506, 550, 140, 8], [712, 576, 40, 6]]) {
+    ctx.beginPath(); ctx.ellipse(sx, sy, sw, sh, 0, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
   drawBookshelf(ctx, e.scene); drawGlobe(ctx, e.t, e.reduced); drawSafe(ctx, state, e); drawPainting(ctx, state, e.t); drawVent(ctx, state, e); drawFuseBox(ctx, state, e.t); drawSconce(ctx, e);
   drawDesk(ctx, state, e); drawClock(ctx, state, e); drawTelescope(ctx, e); drawPlant(ctx, state, e); drawDoor(ctx, state, e); drawLighting(ctx, state, e);
 }
