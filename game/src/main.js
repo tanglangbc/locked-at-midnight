@@ -1,11 +1,14 @@
 // Boot, game loop, state transitions and wiring between input, audio, particles, room art and HUD.
 
 import { VIEW, HOTSPOTS, clamp, easeInOut, easeOutCubic } from './config.js'; import { RNG, parseSeed } from './random.js';
-import { createState, selectItem, addLog, getObjectives, allLocksOpen, computeRank, checkAchievements } from './state.js';
+import { createState, selectItem, addLog, getObjectives, allLocksOpen, computeRank, checkAchievements, countLocksOpen } from './state.js';
 import { interact, attemptSafe, attemptKeypad, requestHint, adjustDial, normalizeDial, KEYPAD_LENGTH } from './puzzles.js'; import { createSceneData, drawRoom } from './room-art.js';
-import { drawHud, hitHud, drawHotspotHighlight, drawHotspotTooltip, drawHotspotBadges, drawGuideArrows } from './hud.js'; import { drawModal, hitModalCircle } from './modals.js'; import { SoundEngine } from './audio.js';
+import { drawHud, hitHud, drawHotspotHighlight, drawHotspotTooltip } from './hud.js'; import { drawModal, hitModalCircle } from './modals.js'; import { SoundEngine } from './audio.js';
 import { ParticleSystem } from './particles.js'; import { attachInput, hitHotspot, getHotspot, cycleHotspot, arrowHotspot } from './input.js';
 import { loadSave, recordRun, recordAchievements } from './save.js'; import { applyShot, isShotName } from './shots.js';
+import { createJournal, journalEntries, drawJournal, handleJournalKey, hitJournal, scrollJournal } from './journal.js';
+import { createWeather, updateWeather, drawWeather, cycleWeather, weatherLabel } from './weather.js';
+import { Soundscape } from './soundscape.js';
 
 const canvas = document.getElementById('game'); const ctx = canvas.getContext('2d'); const params = new URLSearchParams(window.location.search); const shotParam = params.get('shot');
 const shot = isShotName(shotParam) ? shotParam : null; const seed = parseSeed(params.get('seed') ?? 1);
@@ -14,6 +17,9 @@ const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-moti
 canvas.width = Math.round(VIEW.w * DPR); canvas.height = Math.round(VIEW.h * DPR); window.__shotReady = false;
 
 const audio = new SoundEngine(); const rng = new RNG(seed); const particles = new ParticleSystem(rng.fork(77), reduced); const scene = createSceneData(seed); let state = createState(); let ui = null;
+const journal = createJournal(); const weather = createWeather(seed); weather.reduced = reduced; const soundscape = new Soundscape(); let soundStarted = false;
+const windowHotspot = HOTSPOTS.find((h) => h.id === 'window');
+const weatherView = { w: VIEW.w, h: VIEW.h, window: windowHotspot ? { x: windowHotspot.rect.x, y: windowHotspot.rect.y, w: windowHotspot.rect.w, h: windowHotspot.rect.h } : { x: 96, y: 70, w: 292, h: 286 } };
 let lastNow = performance.now(); let prevNow = lastNow; let frameCount = 0; let tickAcc = 0;
 
 function makeUi(saved) {
@@ -41,8 +47,30 @@ function pushToast(text, tone = 'info', duration = 3.2, wide = false) {
 }
 
 function updateCursor() {
+  if (journal.open) { canvas.style.cursor = journal.hoverId || journal.hoverClose ? 'pointer' : 'default'; return; }
   let c = 'default'; if (ui.hover || ui.hoverRegion || ui.focusHotspot) c = 'pointer'; if (ui.dialDrag) c = 'ns-resize';
   if (ui.modal === 'dial' && ui.hoverRegion && ui.hoverRegion.startsWith('m:dialArea')) c = 'ns-resize'; canvas.style.cursor = c;
+}
+
+function ensureSoundscape() {
+  if (soundStarted) return; soundStarted = true;
+  try {
+    soundscape.start(); soundscape.setMuted(audio.muted);
+    soundscape.setTension(countLocksOpen(state)); soundscape.setWeather(weather.mode);
+  } catch { /* ambience must never break the game */ }
+}
+
+function openJournal() {
+  if (ui.modal || !state.started || state.won || ui.escaping) return;
+  journal.open = true; journal.entries = journalEntries(state);
+  journal.selectedId = journal.entries.length ? journal.entries[0].id : null;
+  journal.detailScroll = 0; journal.listScroll = 0; journal.hoverId = null; journal.hoverClose = false;
+  journal.openedAt = ui.nowMs || performance.now(); journal.t = ui.t;
+  ui.hover = null; ui.hoverRegion = null; ui.focusHotspot = null; audio.play('click'); updateCursor();
+}
+
+function closeJournal() {
+  journal.open = false; journal.hoverId = null; journal.hoverClose = false; audio.play('click'); updateCursor();
 }
 
 // ---------- Game flow ----------
@@ -64,12 +92,14 @@ function closeModal() {
 
 function startGame() {
   if (state.started && !ui.shotMode) return; audio.unlock(); state.started = true; state.startedAt = performance.now(); ui.shotMode = false; ui.frozenElapsed = null;
-  ui.modal = null; ui.hover = null; ui.hoverRegion = null; ui.focusHotspot = null; ui.resetConfirmUntil = 0; addLog(state, 'Locked in! Three locks bar the door.', 'info');
-  pushToast('The door clicks shut behind you. Find a way out before midnight.', 'info', 3.8, true); audio.play('unlock'); updateCursor();
+  ui.modal = null; ui.hover = null; ui.hoverRegion = null; ui.focusHotspot = null; ui.resetConfirmUntil = 0; addLog(state, 'Locked in! Three locks bar the door. J: journal · W: weather.', 'info');
+  pushToast('The door clicks shut behind you. Find a way out before midnight. Press J for the clue journal, W to change the weather.', 'info', 4.8, true); audio.play('unlock'); updateCursor();
 }
 
 function resetGame(start) {
   const saved = loadSave(); const t0 = lastNow; state = createState(); ui = makeUi(saved); ui.nowMs = t0; ui.t = t0 / 1000; particles.sparks.length = 0; particles.rays = null; particles.flash = 0;
+  journal.open = false; journal.selectedId = null; journal.hoverId = null; journal.hoverClose = false; journal.detailScroll = 0; journal.listScroll = 0;
+  soundscape.setTension(0);
   tickAcc = 0; if (start) {
     state.started = true; state.startedAt = performance.now(); ui.modal = null; addLog(state, 'A fresh midnight. The clock is stopped at 11:47.', 'info');
     pushToast('Room reset. The clock is stopped at 11:47 again.', 'info', 2.6);
@@ -83,7 +113,7 @@ function playAgain() { resetGame(true); audio.play('unlock'); }
 function goMenu() { resetGame(false); audio.play('click'); }
 
 function doMute() {
-  audio.unlock(); audio.toggle(); ui.soundOn = !audio.muted; pushToast(ui.soundOn ? 'Sound on' : 'Sound muted', 'info', 1.5); if (ui.soundOn) audio.play('beep');
+  audio.unlock(); ensureSoundscape(); audio.toggle(); ui.soundOn = !audio.muted; soundscape.setMuted(audio.muted); pushToast(ui.soundOn ? 'Sound on' : 'Sound muted', 'info', 1.5); if (ui.soundOn) audio.play('beep');
 }
 
 function doHint() {
@@ -205,7 +235,14 @@ function finishWin() {
 
 // ---------- Pointer & keyboard handlers ----------
 function onMove(x, y) {
-  ui.pointer = { x, y }; if (ui.modal === 'dial' && ui.dialDrag) {
+  ui.pointer = { x, y };
+  if (journal.open) {
+    const hit = hitJournal(journal, x, y);
+    journal.hoverId = hit && hit.type === 'entry' ? hit.id : null;
+    journal.hoverClose = !!(hit && hit.type === 'close');
+    updateCursor(); return;
+  }
+  if (ui.modal === 'dial' && ui.dialDrag) {
     const dr = ui.dialDrag; const steps = Math.round((dr.startY - y) / 22); const v = normalizeDial(dr.startVal + steps, dr.dial); if (v !== ui.dial.values[dr.dial]) {
       const next = ui.dial.values.slice(); next[dr.dial] = v; ui.dial.values = next; ui.dial.active = dr.dial; ui.dial.msg = ''; ui.dial.msgTone = 'info'; audio.play('dial');
     }
@@ -222,7 +259,16 @@ function onMove(x, y) {
 }
 
 function onDown(x, y, ev) {
-  audio.unlock(); ui.pointer = { x, y }; if (ev.button === 2) return; if (state.started && !state.won && !ui.escaping && ev.button === 0) state.clicks++;
+  audio.unlock(); ensureSoundscape(); ui.pointer = { x, y };
+  if (journal.open) {
+    if (ev.button === 0) {
+      const hit = hitJournal(journal, x, y);
+      if (hit && hit.type === 'entry') { journal.selectedId = hit.id; journal.detailScroll = 0; audio.play('click'); }
+      else if (hit && (hit.type === 'close' || hit.type === 'backdrop')) closeJournal();
+    }
+    updateCursor(); return;
+  }
+  if (ev.button === 2) return; if (state.started && !state.won && !ui.escaping && ev.button === 0) state.clicks++;
   if (ui.modal) { handleModalDown(x, y); updateCursor(); return; }
   const hud = hitHud(x, y); if (hud) {
     if (hud.id !== 'hud:reset' && ui.resetConfirmUntil) ui.resetConfirmUntil = 0; if (hud.id.startsWith('hud:')) {
@@ -243,16 +289,18 @@ function onUp() {
 }
 
 function onLeave() {
-  if (ui.dialDrag) return; ui.hover = null; if (!ui.modal) ui.hoverRegion = null; updateCursor();
+  if (ui.dialDrag) return; ui.hover = null; if (journal.open) { journal.hoverId = null; journal.hoverClose = false; updateCursor(); return; }
+  if (!ui.modal) ui.hoverRegion = null; updateCursor();
 }
 
 function onContext() {
-  if (ui.modal) return; if (ui.resetConfirmUntil) ui.resetConfirmUntil = 0; if (state.selectedItem) {
+  if (ui.modal || journal.open) return; if (ui.resetConfirmUntil) ui.resetConfirmUntil = 0; if (state.selectedItem) {
     state.selectedItem = null; audio.play('click'); updateCursor();
   }
 }
 
 function onWheel(x, y, deltaY) {
+  if (journal.open) { if (deltaY) scrollJournal(journal, deltaY, x, y); return; }
   if (ui.modal !== 'dial' || !deltaY) return; const reg = hitModalCircle(x, y); let idx = ui.dial.active; if (reg && reg.data && typeof reg.data.dial === 'number') idx = reg.data.dial;
   if (reg && reg.action === 'dialArea') ui.hoverRegion = `m:dialArea:${reg.data.dial}`; dialDelta(idx, deltaY < 0 ? 1 : -1);
 }
@@ -286,7 +334,14 @@ function handleModalDown(x, y) {
 }
 
 function onKey(e) {
-  const k = e.key; const lower = k.length === 1 ? k.toLowerCase() : k; if (e.ctrlKey || e.metaKey || e.altKey) return; audio.unlock();
+  const k = e.key; const lower = k.length === 1 ? k.toLowerCase() : k; if (e.ctrlKey || e.metaKey || e.altKey) return; audio.unlock(); ensureSoundscape();
+
+  if (journal.open) {
+    const act = handleJournalKey(journal, k);
+    if (act !== 'none') e.preventDefault();
+    if (act === 'close') { journal.hoverId = null; journal.hoverClose = false; audio.play('click'); updateCursor(); }
+    return;
+  }
 
   if (ui.modal === 'title') {
     if (k === 'Enter' || k === ' ') { e.preventDefault(); startGame(); }
@@ -341,6 +396,11 @@ function onKey(e) {
     else if (state.selectedItem) state.selectedItem = null;
     else if (ui.focusHotspot) ui.focusHotspot = null; updateCursor(); return;
   }
+  if (lower === 'j') { e.preventDefault(); openJournal(); return; }
+  if (lower === 'w') {
+    e.preventDefault(); cycleWeather(weather); soundscape.setWeather(weather.mode);
+    pushToast(`Weather shifts — ${weatherLabel(weather)}`, 'info', 2.5); audio.play('beep'); return;
+  }
   if (lower === 'h') { e.preventDefault(); doHint(); return; }
   if (lower === 'r') { e.preventDefault(); doResetRequest(); return; }
   if (lower === 'm') { e.preventDefault(); doMute(); return; }
@@ -360,8 +420,11 @@ function render(now) {
     clockDrawer: ramp(ui.clockWoundAt, 0.75),
     safeOpen: rampIO(ui.safeOpenedAt, 0.7),
     doorOpen: ui.doorOpen || 0,
-  }; drawRoom(ctx, state, env); particles.draw(ctx, ui.t); drawHotspotBadges(ctx, state, ui); drawHotspotHighlight(ctx, state, ui, ui.t); drawGuideArrows(ctx, state, ui); drawHud(ctx, state, ui, { objectives: getObjectives(state) });
+  }; drawRoom(ctx, state, env); particles.draw(ctx, ui.t);
+  drawWeather(ctx, weather, { ...weatherView, t: ui.t, reduced });
+  drawHotspotHighlight(ctx, state, ui, ui.t); drawHud(ctx, state, ui, { objectives: getObjectives(state) });
   if (ui.modal) drawModal(ctx, state, ui, { t: ui.t, nowMs: now }); drawHotspotTooltip(ctx, state, ui); particles.drawFlash(ctx);
+  if (journal.open) { journal.t = ui.t; drawJournal(ctx, state, journal); }
 }
 
 function frame(now) {
@@ -379,7 +442,9 @@ function frame(now) {
   if (ui.dial.shake > 0) ui.dial.shake = Math.max(0, ui.dial.shake - dt * 3.2); if (ui.keypad.shake > 0) ui.keypad.shake = Math.max(0, ui.keypad.shake - dt * 3.2);
   if (state.started && !state.won && !ui.escaping && !ui.modal && ui.soundOn) {
     tickAcc += dt; if (tickAcc >= 1) { tickAcc %= 1; audio.play('tick'); }
-  } else tickAcc = 0; particles.update(dt, ui.t); render(now);
+  } else tickAcc = 0;
+  updateWeather(weather, dt); soundscape.setTension(countLocksOpen(state)); soundscape.setWeather(weather.mode);
+  particles.update(dt, ui.t); render(now);
 
   frameCount++; if (shot && frameCount >= 2) window.__shotReady = true;
 }
@@ -398,6 +463,8 @@ prevNow = performance.now(); lastNow = prevNow; requestAnimationFrame((t) => { p
 window.__gameDebug = {
   get state() { return state; },
   get ui() { return ui; },
+  get journal() { return journal; },
+  get weather() { return weather; },
   hotspotPoint(id) {
     const h = HOTSPOTS.find((x) => x.id === id);
     return h ? { x: h.rect.x + Math.min(24, h.rect.w / 2), y: h.rect.y + Math.min(24, h.rect.h / 2), cx: h.rect.x + h.rect.w / 2, cy: h.rect.y + h.rect.h / 2 } : null;
