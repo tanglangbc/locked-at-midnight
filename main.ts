@@ -1,21 +1,16 @@
-// LOCKED AT MIDNIGHT — The Clockmaker's Study: hand-in entrypoint.
-// Copies game/ and screenshots/ beside this file into the output
-// directory and writes dossier.json there with the vendored library.
-//
-//   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-//   (Node 22+ strips the types; no build step.)
+// Hand-in entrypoint for LOCKED AT MIDNIGHT (Node 22, standard library only).
+// Copies game/ and (when present) screenshots/ into MAKEFUN_OUTPUT_DIR and
+// writes dossier.json there with the kit's buildDossier library.
+
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError } from './vendor/makefun-game.ts';
-import type { DossierCaps } from './vendor/makefun-game.ts';
+import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
 
-const ROOT = dirname(fileURLToPath(import.meta.url));
-const OUT = resolve(process.env.MAKEFUN_OUTPUT_DIR || '/output');
+const repoRoot = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The scorer's own caps: at most 4 screenshots of 256 KiB each, at most
-// 993 files and 48 MiB under game/, paths at most 1000 bytes.
-const CAPS: DossierCaps = {
+const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
@@ -23,22 +18,25 @@ const CAPS: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
-function main(): void {
-  mkdirSync(OUT, { recursive: true });
-  cpSync(join(ROOT, 'game'), join(OUT, 'game'), { recursive: true });
-  mkdirSync(join(OUT, 'screenshots'), { recursive: true });
-  if (existsSync(join(ROOT, 'screenshots'))) {
-    cpSync(join(ROOT, 'screenshots'), join(OUT, 'screenshots'), { recursive: true });
-  }
-  try {
-    writeFileSync(join(OUT, 'dossier.json'), buildDossier(OUT, CAPS));
-  } catch (err) {
-    if (!(err instanceof DossierError)) throw err;
-    console.error(`main.ts: no dossier.json written: ${err.message}`);
-    process.exitCode = 1;
-    return;
-  }
-  console.log('dossier.json written: LOCKED AT MIDNIGHT is ready to judge.');
+mkdirSync(outputDir, { recursive: true });
+
+cpSync(join(repoRoot, 'game'), join(outputDir, 'game'), { recursive: true });
+
+const screenshotsDir = join(repoRoot, 'screenshots');
+if (existsSync(screenshotsDir)) {
+  cpSync(screenshotsDir, join(outputDir, 'screenshots'), { recursive: true });
 }
 
-main();
+try {
+  const dossier = buildDossier(outputDir, caps);
+  writeFileSync(join(outputDir, 'dossier.json'), dossier);
+  console.log(`LOCKED AT MIDNIGHT: dossier written to ${join(outputDir, 'dossier.json')}`);
+} catch (err) {
+  if (err instanceof DossierError) {
+    const which = err.limit === null ? 'input' : `cap ${err.limit}`;
+    console.error(`Hand-in failed: buildDossier refused the entry (${which}): ${err.message}`);
+    process.exitCode = 1;
+  } else {
+    throw err;
+  }
+}
