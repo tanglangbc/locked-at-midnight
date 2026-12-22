@@ -1,398 +1,462 @@
-// HUD: objective checklist, lock counter, message log, top stats/buttons, inventory bar, toasts and tooltips.
+// Heads-up display: objectives checklist with numbered brass badges, message
+// log, satchel bar, four command buttons, toasts, hover highlight/tooltip and
+// the dashed guide arrows tying a checklist row or selected item to its badge.
+//
+// The numbering is the interface: objective 4, badge 4 on the clock and the
+// little "4" chip on the brass gear all mean the same step, so the player
+// never has to guess where a thing goes. `g` holds the frame's context.
 
-import { HUD as L, COLORS, FONT, HOTSPOTS, pointInRect, clamp, hexA, easeOutCubic, BADGE_POS, HOTSPOT_NUM, OBJECTIVE_NUM, OBJECTIVE_HOTSPOT, STEP_TO_OBJECTIVE, ITEM_TARGET_NUM, ITEM_TARGET_HOTSPOT } from './config.js'; import { ITEM_DEFS, formatTime, countLocksOpen, getObjectives } from './state.js';
-import { nextStep } from './puzzles.js'; import { drawItemIcon } from './items-art.js';
+import {
+  BADGE_POS, COLORS, FONT, HOTSPOTS, HUD, ITEM_TARGET_HOTSPOT,
+  ITEM_TARGET_NUM, OBJECTIVE_HOTSPOT, OBJECTIVE_NUM, STEP_TO_OBJECTIVE,
+  VIEW, clamp, hexA, pointInRect,
+} from './config.js';
+import { countLocksOpen, formatTime, getObjectives, ITEM_DEFS } from './state.js';
+import { nextStep } from './puzzles.js';
+import { drawItemIcon } from './items-art.js';
 
-let regions = [];
+const TAU = Math.PI * 2;
+let g = null;
+const BUTTONS = [
+  { id: 'hud:hint', label: 'HINT', key: 'H' },
+  { id: 'hud:reset', label: 'RESET', key: 'R' },
+  { id: 'hud:sound', label: 'SOUND', key: 'M' },
+  { id: 'hud:help', label: 'HELP', key: '?' },
+];
 
-export function getHudRegions() { return regions; }
+// ---------- geometry shared with input ----------
 
+export function slotRect(i) {
+  return { x: HUD.slotX0 + i * (HUD.slotSize + HUD.slotGap), y: HUD.slotY, w: HUD.slotSize, h: HUD.slotSize };
+}
+export function buttonRect(i) {
+  return { x: HUD.buttonX0 + i * (HUD.buttonW + HUD.buttonGap), y: HUD.buttonY, w: HUD.buttonW, h: HUD.buttonH };
+}
+export function objectiveRowRect(i) {
+  const o = HUD.objectives;
+  return { x: o.x + 10, y: o.y + o.headH + i * o.rowH, w: o.w - 20, h: o.rowH };
+}
+export function getHudRegions() {
+  const regions = [];
+  for (let i = 0; i < 8; i++) {
+    const r = slotRect(i);
+    regions.push({ id: `slot:${i}`, ...r, rect: r });
+  }
+  BUTTONS.forEach((b, i) => {
+    const r = buttonRect(i);
+    regions.push({ id: b.id, ...r, rect: r });
+  });
+  return regions;
+}
 export function hitHud(x, y) {
-  for (let i = regions.length - 1; i >= 0; i--) {
-    if (pointInRect(x, y, regions[i].rect)) return regions[i];
+  if (y < HUD.barY) return null;
+  for (const region of getHudRegions()) {
+    if (pointInRect(x, y, region.rect)) return region;
   }
   return null;
 }
 
-function rr(ctx, x, y, w, h, r) {
-  const q = Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2); ctx.beginPath(); ctx.moveTo(x + q, y); ctx.arcTo(x + w, y, x + w, y + h, q); ctx.arcTo(x + w, y + h, x, y + h, q);
-  ctx.arcTo(x, y + h, x, y, q); ctx.arcTo(x, y, x + w, y, q); ctx.closePath();
-}
+// ---------- painter's helpers ----------
 
-function lg(ctx, x0, y0, x1, y1, stops) {
-  const g = ctx.createLinearGradient(x0, y0, x1, y1); for (const [o, c] of stops) g.addColorStop(o, c); return g;
-}
-
-function panel(ctx, x, y, w, h, r = 10, accent = 'rgba(232,184,90,0.5)') {
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.42)'; rr(ctx, x + 2, y + 4, w, h, r); ctx.fill();
-  ctx.fillStyle = lg(ctx, 0, y, 0, y + h, [[0, 'rgba(19,26,45,0.94)'], [0.55, 'rgba(11,15,28,0.93)'], [1, 'rgba(7,10,20,0.95)']]); rr(ctx, x, y, w, h, r); ctx.fill();
-  ctx.strokeStyle = accent; ctx.lineWidth = 1.3; rr(ctx, x + 0.7, y + 0.7, w - 1.4, h - 1.4, r - 0.7); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1; rr(ctx, x + 3.5, y + 3.5, w - 7, h - 7, Math.max(1, r - 3)); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,235,190,0.08)'; rr(ctx, x + 10, y + 1.2, w - 20, 1.6, 1); ctx.fill(); ctx.restore();
-}
-
-function fitText(ctx, text, maxW) {
-  if (ctx.measureText(text).width <= maxW) return text; let s = text; while (s.length > 2 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1); return s.trimEnd() + '…';
-}
-
-export function wrapLines(ctx, text, maxW) {
-  const words = String(text).split(/\s+/); const lines = []; let cur = ''; for (const w of words) {
-    const test = cur ? cur + ' ' + w : w; if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; } else cur = test;
+// Greedy word wrap against the canvas's own measuring.
+export function wrapLines(ctx, text, maxWidth) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  if (!words.length) return [''];
+  const lines = [];
+  let line = words[0];
+  for (const word of words.slice(1)) {
+    if (ctx.measureText(`${line} ${word}`).width <= maxWidth) line = `${line} ${word}`;
+    else { lines.push(line); line = word; }
   }
-  if (cur) lines.push(cur); return lines;
+  lines.push(line);
+  return lines;
+}
+function rr(x, y, w, h, r) {
+  const q = Math.min(r, w / 2, h / 2);
+  g.beginPath(); g.moveTo(x + q, y);
+  g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q);
+  g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q); g.closePath();
+}
+function lg(x0, y0, x1, y1, stops) {
+  const gr = g.createLinearGradient(x0, y0, x1, y1);
+  for (const [o, c] of stops) gr.addColorStop(o, c);
+  return gr;
+}
+function fill(style) { g.fillStyle = style; g.fill(); }
+function stroke(style, w) { g.strokeStyle = style; g.lineWidth = w; g.stroke(); }
+function text(str, x, y, font, style, align = 'center', maxW) {
+  g.font = font; g.fillStyle = style; g.textAlign = align; g.textBaseline = 'middle';
+  if (maxW) g.fillText(str, x, y, maxW); else g.fillText(str, x, y);
+}
+function panel(x, y, w, h, r = 12) {
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.55)'; g.shadowBlur = 18; g.shadowOffsetY = 6;
+  rr(x, y, w, h, r); fill(COLORS.panel);
+  g.restore();
+  rr(x, y, w, h, r); stroke(COLORS.panelEdge, 1.6);
+  rr(x + 4, y + 4, w - 8, h - 8, Math.max(4, r - 4));
+  stroke('rgba(232,184,90,0.18)', 1);
 }
 
-function lockIcon(ctx, x, y, open, color, label) {
-  ctx.save();
-  ctx.translate(x, y); const col = open ? color : '#586170';
-  // Body.
-  ctx.fillStyle = open ? col : '#2a323f'; rr(ctx, -8, -2, 16, 13, 3); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2; if (open) { ctx.shadowColor = color; ctx.shadowBlur = 7; }
-  // Shackle.
-  ctx.beginPath(); if (open) { ctx.arc(-1, -3, 5, Math.PI, 0, false); ctx.lineTo(4, -9); } else { ctx.arc(0, -3, 5, Math.PI, 0, false); ctx.lineTo(5, 1); }
-  ctx.moveTo(open ? -6 : -5, -3); ctx.lineTo(open ? -6 : -5, 0); ctx.lineTo(open ? -6 : 5, 0); ctx.stroke(); ctx.shadowBlur = 0;
-  // Keyhole.
-  ctx.fillStyle = open ? '#0c1420' : '#7c8593'; ctx.beginPath(); ctx.arc(0, 3.2, 2.1, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(-1, 4, 2, 4.2); if (open) {
-    ctx.fillStyle = '#8ff0a0'; ctx.beginPath(); ctx.arc(7, -10, 4.6, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#0c2a18'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(4.8, -10); ctx.lineTo(6.5, -8.3); ctx.lineTo(9.3, -11.8); ctx.stroke();
-  }
-  if (label) {
-    ctx.fillStyle = open ? color : '#9aa3b5'; ctx.font = `bold 7px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, 0, 18);
-  }
-  ctx.restore();
-}
+// ---------- objectives & badges ----------
 
-function drawCheck(ctx, x, y, prog, color) {
-  ctx.save();
-  ctx.strokeStyle = color; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; const pts = [[x + 3, y + 7.3], [x + 6.3, y + 10.4], [x + 12.4, y + 3.6]];
-  const segs = [Math.hypot(3.3, 3.1), Math.hypot(6.1, 6.8)]; const total = segs[0] + segs[1]; let remain = total * prog; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < 3; i++) {
-    if (remain <= 0) break; const d = i === 1 ? segs[0] : segs[1]; const t = Math.min(1, remain / d);
-    ctx.lineTo(pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * t, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * t); remain -= d;
-  }
-  ctx.stroke(); ctx.restore();
-}
-
-export function drawHotspotHighlight(ctx, state, ui, t) {
-  if (ui.modal) return; const id = ui.hover || ui.focusHotspot; if (!id) return; const h = HOTSPOTS.find((s) => s.id === id); if (!h) return; const r = h.rect; const pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
-  ctx.save();
-  ctx.fillStyle = `rgba(255,220,130,${0.07 + 0.04 * pulse})`; rr(ctx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, 9); ctx.fill(); ctx.strokeStyle = `rgba(255,224,140,${0.72 + 0.25 * pulse})`; ctx.lineWidth = 2;
-  ctx.shadowColor = 'rgba(255,200,90,0.9)'; ctx.shadowBlur = 12 + 6 * pulse; ctx.setLineDash([7, 5]); ctx.lineDashOffset = -t * 26; rr(ctx, r.x - 3, r.y - 3, r.w + 6, r.h + 6, 9); ctx.stroke();
-  ctx.setLineDash([]); ctx.shadowBlur = 0;
-  // Corner brackets.
-  ctx.strokeStyle = '#fff0c0'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; const b = 10;
-  for (const [cx, cy, dx, dy] of [[r.x - 3, r.y - 3, 1, 1], [r.x + r.w + 3, r.y - 3, -1, 1], [r.x - 3, r.y + r.h + 3, 1, -1], [r.x + r.w + 3, r.y + r.h + 3, -1, -1]]) {
-    ctx.beginPath(); ctx.moveTo(cx + dx * b, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + dy * b); ctx.stroke();
-  }
-  ctx.restore();
-}
-
-export function drawHotspotTooltip(ctx, state, ui) {
-  if (ui.modal) return; const id = ui.hover || ui.focusHotspot; if (!id) return; const h = HOTSPOTS.find((s) => s.id === id); if (!h) return; const r = h.rect;
-  const selected = state.selectedItem ? ITEM_DEFS[state.selectedItem] : null; const line1 = hotspotLabel(state, h); const line2 = selected ? `Use ${selected.name}` : null; ctx.save();
-  ctx.font = `bold 13px ${FONT.sans}`; const w1 = ctx.measureText(line1).width; ctx.font = `600 11px ${FONT.sans}`; const w2 = line2 ? ctx.measureText(line2).width + 14 : 0;
-  const w = Math.max(w1, w2) + 30; const hgt = line2 ? 48 : 32; let x = clamp(r.x + r.w / 2 - w / 2, 8, 1272 - w); let y = r.y - hgt - 12; if (y < 44) y = Math.min(614 - hgt, r.y + r.h + 12);
-  // If it would sit under the HUD panels near the top-left, nudge down.
-  if (x < 270 && y < 350) y = Math.max(y, r.y + r.h + 12); if (id === 'safe' || id === 'painting') y = Math.min(610 - hgt, r.y + r.h + 12);
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, x + 2, y + 3, w, hgt, 8); ctx.fill(); ctx.fillStyle = 'rgba(12,16,28,0.96)'; rr(ctx, x, y, w, hgt, 8); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,214,130,0.85)'; ctx.lineWidth = 1.4; rr(ctx, x + 0.7, y + 0.7, w - 1.4, hgt - 1.4, 7.3); ctx.stroke();
-  ctx.fillStyle = '#fff0cc'; ctx.font = `bold 13px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(line1, x + 15, y + (line2 ? 16 : 16)); if (line2) {
-    ctx.fillStyle = COLORS.gold; ctx.font = `600 11px ${FONT.sans}`; ctx.beginPath(); ctx.arc(x + 19, y + 35, 2.4, 0, Math.PI * 2); ctx.fill(); ctx.fillText(line2, x + 26, y + 35.5);
-  }
-  ctx.restore();
-}
-
-function hotspotLabel(state, h) {
-  switch (h.id) {
-    case 'lockSilver': return state.locks.silver ? 'Silver Lock · Open' : h.label;
-    case 'lockGold': return state.locks.gold ? 'Gold Lock · Open' : h.label;
-    case 'lockKeypad': return state.locks.keypad ? 'Keypad · Open' : state.flags.powerOn ? h.label : 'Keypad · No Power';
-    case 'safe': return state.flags.safeOpened ? 'Wall Safe · Open' : 'Wall Safe';
-    case 'painting': return state.flags.uvRevealed ? 'Painting · 7291 glows' : h.label;
-    case 'plant': return state.flags.plantSearched ? 'Potted Plant' : 'Potted Plant · Search';
-    default: return h.label;
-  }
-}
-
-
-// ---- Unified interaction badges & guide arrows ----
-// Every clickable hotspot gets the same brass disc; puzzle-chain hotspots are
-// numbered 1-8 to match the objective list, flavour hotspots get a dot.
-// Colour language is shared with the objective rows: gold = current target,
-// green = done, grey = not yet.
 export function currentObjectiveId(state) {
-  return STEP_TO_OBJECTIVE[nextStep(state)] || null;
+  const open = getObjectives(state).find((o) => !o.done);
+  return open ? open.id : null;
+}
+function badgeStatus(state, objectiveId) {
+  const mine = getObjectives(state).find((o) => o.id === objectiveId);
+  if (mine?.done) return 'done';
+  return currentObjectiveId(state) === objectiveId ? 'current' : 'locked';
 }
 
-function badgeState(state, hotspotId) {
-  const num = HOTSPOT_NUM[hotspotId];
-  if (!num) return 'flavour';
-  const objId = Object.keys(OBJECTIVE_NUM).find((k) => OBJECTIVE_NUM[k] === num);
-  const rows = getObjectives(state);
-  const row = rows.find((o) => o.id === objId);
-  if (row && row.done) return 'done';
-  if (currentObjectiveId(state) === objId) return 'current';
-  return 'locked';
-}
-
-export function drawBadgeDisc(ctx, x, y, r, label, mode, t = 0) {
-  const pulse = mode === 'current' ? 0.5 + 0.5 * Math.sin(t * 4.2) : 0;
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.beginPath(); ctx.arc(x + 1.5, y + 2, r, 0, Math.PI * 2); ctx.fill();
-  const fill = mode === 'done' ? lg(ctx, x, y - r, x, y + r, [[0, '#9fe8a8'], [0.5, '#4da862'], [1, '#27663a']])
-    : mode === 'current' ? lg(ctx, x, y - r, x, y + r, [[0, '#fff3c4'], [0.5, '#f0c56c'], [1, '#a5732c']])
-    : mode === 'locked' ? lg(ctx, x, y - r, x, y + r, [[0, '#6d7686'], [0.5, '#454e5e'], [1, '#2a303c']])
-    : lg(ctx, x, y - r, x, y + r, [[0, '#e8cf96'], [0.5, '#b98d45'], [1, '#6b4a1e']]);
-  if (mode === 'current') { ctx.shadowColor = `rgba(255,205,100,${0.65 + 0.35 * pulse})`; ctx.shadowBlur = 10 + 7 * pulse; }
-  ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
-  ctx.strokeStyle = mode === 'locked' ? 'rgba(200,210,225,0.55)' : mode === 'flavour' ? 'rgba(255,240,205,0.9)' : 'rgba(58,38,12,0.9)'; ctx.lineWidth = mode === 'flavour' ? 2 : 1.6;
-  ctx.beginPath(); ctx.arc(x, y, r - 0.8, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,250,230,0.5)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.arc(x, y, r - 2.6, Math.PI * 1.08, Math.PI * 1.62); ctx.stroke();
-  if (label != null && label !== '') {
-    ctx.fillStyle = mode === 'locked' ? '#d5dbe6' : '#2a1a08';
-    ctx.font = `bold ${Math.round(r * 1.12)}px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(label), x, y + 0.8);
-  } else {
-    ctx.fillStyle = 'rgba(42,26,8,0.85)'; ctx.beginPath(); ctx.arc(x, y, r * 0.3, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,246,220,0.8)'; ctx.beginPath(); ctx.arc(x - r * 0.1, y - r * 0.1, r * 0.11, 0, Math.PI * 2); ctx.fill();
+// One brass disc, three moods: gold and pulsing for the current target,
+// green once done, dull grey while still locked away in the future.
+export function drawBadgeDisc(ctx, x, y, num, status, t = 0, radius = 17) {
+  g = ctx;
+  const r = radius * (status === 'current' ? 1 + Math.sin(t * 3.4) * 0.09 : 1);
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 7; g.shadowOffsetY = 3;
+  const stops = status === 'done' ? ['#b9f4c6', '#57d977', '#1e7a3c']
+    : status === 'current' ? ['#fff3cf', '#f4c34e', '#9a6a26']
+      : ['#aab3c4', '#6d7689', '#3c4356'];
+  const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.15, x, y, r);
+  gr.addColorStop(0, stops[0]); gr.addColorStop(0.55, stops[1]); gr.addColorStop(1, stops[2]);
+  g.beginPath(); g.arc(x, y, r, 0, TAU); fill(gr);
+  g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.beginPath(); g.arc(x, y, r, 0, TAU);
+  stroke(status === 'locked' ? 'rgba(20,24,38,0.8)' : 'rgba(74,46,16,0.85)', 2);
+  g.beginPath(); g.arc(x, y, r - 3.4, Math.PI * 1.05, Math.PI * 1.55);
+  stroke('rgba(255,255,255,0.45)', 1.4);
+  if (status === 'current') {
+    g.beginPath(); g.arc(x, y, r + 5 + Math.sin(t * 3.4) * 2, 0, TAU);
+    stroke(hexA(COLORS.brassBright, 0.55 + Math.sin(t * 3.4) * 0.3), 2.4);
   }
-  ctx.restore();
+  text(String(num), x, y + 1, `bold ${Math.round(r * 1.05)}px ${FONT.sans}`,
+    status === 'locked' ? '#e6eaf2' : '#2a1c08');
+  g.restore();
 }
 
 export function drawHotspotBadges(ctx, state, ui) {
-  if (ui.modal === 'title' || ui.modal === 'win') return;
-  for (const h of HOTSPOTS) {
-    const pos = BADGE_POS[h.id]; if (!pos) continue;
-    const mode = badgeState(state, h.id);
-    const num = HOTSPOT_NUM[h.id];
-    const r = mode === 'current' ? 13 : num ? 11.5 : 9.5;
-    drawBadgeDisc(ctx, pos[0], pos[1], r, num || '', mode, ui.t || 0);
+  g = ctx;
+  if (!state.started && !ui.shotMode) return;
+  for (const [objectiveId, hotspotId] of Object.entries(OBJECTIVE_HOTSPOT)) {
+    const pos = BADGE_POS[hotspotId];
+    if (pos) {
+      drawBadgeDisc(g, pos.x, pos.y, OBJECTIVE_NUM[objectiveId],
+        badgeStatus(state, objectiveId), ui.t);
+    }
   }
 }
 
-function guideArrow(ctx, x0, y0, x1, y1, color, alpha, t) {
-  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy); if (len < 30) return;
-  const ux = dx / len, uy = dy / len;
-  const sx = x0 + ux * 16, sy = y0 + uy * 16, ex = x1 - ux * 20, ey = y1 - uy * 20;
-  // Gentle arc so the line reads as a guide, not a laser.
-  const mx = (sx + ex) / 2 - uy * Math.min(46, len * 0.12), my = (sy + ey) / 2 + ux * Math.min(46, len * 0.12);
-  ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-  ctx.setLineDash([8, 7]); ctx.lineDashOffset = -(t || 0) * 34;
-  ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(mx, my, ex, ey); ctx.stroke(); ctx.setLineDash([]);
-  const ang = Math.atan2(ey - my, ex - mx);
-  ctx.fillStyle = color; ctx.beginPath();
-  ctx.moveTo(ex + Math.cos(ang) * 7, ey + Math.sin(ang) * 7);
-  ctx.lineTo(ex + Math.cos(ang + 2.55) * 11, ey + Math.sin(ang + 2.55) * 11);
-  ctx.lineTo(ex + Math.cos(ang - 2.55) * 11, ey + Math.sin(ang - 2.55) * 11);
-  ctx.closePath(); ctx.fill(); ctx.restore();
+// Dashed, gently marching arrow from a panel row or satchel slot to its badge.
+function dashedArrow(x0, y0, x1, y1, t, color) {
+  const bend = Math.max(36, Math.abs(x1 - x0) * 0.22);
+  const cx = (x0 + x1) / 2; const cy = Math.min(y0, y1) - bend * 0.55;
+  g.save();
+  g.strokeStyle = color; g.lineWidth = 3; g.lineCap = 'round';
+  g.setLineDash([9, 8]); g.lineDashOffset = -t * 42;
+  g.shadowColor = 'rgba(0,0,0,0.65)'; g.shadowBlur = 5;
+  g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.stroke();
+  g.setLineDash([]);
+  const ang = Math.atan2(y1 - cy, x1 - cx); // head aligned with arrival
+  g.beginPath();
+  g.moveTo(x1 + Math.cos(ang) * 13, y1 + Math.sin(ang) * 13);
+  g.lineTo(x1 + Math.cos(ang + 2.55) * 13, y1 + Math.sin(ang + 2.55) * 13);
+  g.lineTo(x1 + Math.cos(ang - 2.55) * 13, y1 + Math.sin(ang - 2.55) * 13);
+  g.closePath(); fill(color);
+  g.restore();
 }
 
-// Dashed guides tying the panels to the scene: current objective row -> its
-// numbered badge, and the selected satchel item -> the badge it is used on.
 export function drawGuideArrows(ctx, state, ui) {
-  if (ui.modal) return;
-  const cur = currentObjectiveId(state);
-  if (cur) {
-    const idx = (ui.objectives || getObjectives(state)).findIndex((o) => o.id === cur);
-    const pos = BADGE_POS[OBJECTIVE_HOTSPOT[cur]];
-    if (idx >= 0 && pos) {
-      const rowY = L.objectives.y + 70 + idx * 18.5;
-      guideArrow(ctx, L.objectives.x + L.objectives.w - 4, rowY, pos[0], pos[1], '#ffd970', 0.38, ui.t);
+  g = ctx;
+  if (ui.modal || state.won) return;
+  const objectiveId = currentObjectiveId(state);
+  if (objectiveId && state.started) {
+    const index = getObjectives(state).findIndex((o) => o.id === objectiveId);
+    const row = objectiveRowRect(index);
+    const badge = BADGE_POS[OBJECTIVE_HOTSPOT[objectiveId]];
+    if (badge) {
+      dashedArrow(row.x + row.w + 6, row.y + row.h / 2, badge.x - 22, badge.y,
+        ui.t, hexA(COLORS.brassBright, 0.9));
     }
   }
-  if (state.selectedItem) {
-    const i = state.inventory.indexOf(state.selectedItem);
-    const pos = BADGE_POS[ITEM_TARGET_HOTSPOT[state.selectedItem]];
-    if (i >= 0 && pos) {
-      const sx = L.slotStartX + i * L.slotStep + L.slotW / 2;
-      guideArrow(ctx, sx, L.slotY - 6, pos[0], pos[1], '#ffe2a0', 0.85, ui.t);
+  const selected = state.selectedItem;
+  if (selected && ITEM_TARGET_HOTSPOT[selected]) {
+    const slotIndex = state.inventory.indexOf(selected);
+    const badge = BADGE_POS[ITEM_TARGET_HOTSPOT[selected]];
+    if (slotIndex >= 0 && badge) {
+      const slot = slotRect(slotIndex);
+      dashedArrow(slot.x + slot.w / 2, slot.y - 8, badge.x, badge.y + 24,
+        ui.t, hexA(COLORS.cyan, 0.92));
     }
   }
 }
 
-function drawObjectives(ctx, state, ui) {
-  const p = L.objectives; panel(ctx, p.x, p.y, p.w, p.h); const now = ui.nowMs || 0; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = COLORS.gold; ctx.font = `bold 13px ${FONT.sans}`;
-  ctx.fillText('OBJECTIVES', p.x + 14, p.y + 18); const rows = ui.objectives || []; ctx.fillStyle = COLORS.muted; ctx.font = `600 11px ${FONT.mono}`; ctx.textAlign = 'right';
-  ctx.fillText(`${rows.filter((o) => o.done).length}/${rows.length || 8}`, p.x + p.w - 14, p.y + 18); ctx.textAlign = 'left';
-  // Locks row.
-  const open = countLocksOpen(state); ctx.fillStyle = COLORS.cream; ctx.font = `600 12px ${FONT.sans}`; ctx.fillText('Locks open:', p.x + 14, p.y + 40);
-  ctx.fillStyle = open === 3 ? COLORS.green : COLORS.goldHi; ctx.font = `bold 13px ${FONT.mono}`; ctx.fillText(`${open}/3`, p.x + 96, p.y + 40);
-  lockIcon(ctx, p.x + 182, p.y + 36, state.locks.silver, '#d7e1ee', 'SILVER'); lockIcon(ctx, p.x + 212, p.y + 36, state.locks.gold, '#ffd166', 'GOLD');
-  lockIcon(ctx, p.x + 242, p.y + 36, state.locks.keypad, '#7fe7ff', 'KEYPAD'); ctx.strokeStyle = 'rgba(232,184,90,0.25)'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(p.x + 12, p.y + 57); ctx.lineTo(p.x + p.w - 12, p.y + 57); ctx.stroke();
+// ---------- hover / focus ----------
 
-  const cur = currentObjectiveId(state); rows.forEach((o, i) => {
-    const cy = p.y + 70 + i * 18.5; const done = o.done; const isCur = !done && cur === o.id;
-    const at = ui.objDoneAt?.[o.id]; const anim = done ? (at ? clamp((now - at) / 480, 0, 1) : 1) : 0;
-    if (done && anim < 1) {
-      ctx.fillStyle = `rgba(110,230,150,${0.16 * (1 - anim)})`; rr(ctx, p.x + 8, cy - 9, p.w - 16, 18, 5); ctx.fill();
+function focusHotspot(ui) {
+  const id = ui.hover || ui.focusHotspot;
+  if (!id || ui.modal) return null;
+  return HOTSPOTS.find((h) => h.id === id) || null;
+}
+
+export function drawHotspotHighlight(ctx, state, ui, t) {
+  g = ctx;
+  const h = focusHotspot(ui);
+  if (!h) return;
+  const { x, y, w, h: hh } = h.rect;
+  g.save();
+  g.shadowColor = hexA(COLORS.brass, 0.8); g.shadowBlur = 14;
+  rr(x - 4, y - 4, w + 8, hh + 8, 14);
+  stroke(hexA(COLORS.brassBright, 0.75 + Math.sin(t * 5) * 0.25), 3);
+  g.shadowBlur = 0;
+  rr(x - 9, y - 9, w + 18, hh + 18, 18);
+  stroke('rgba(255,243,207,0.5)', 1.2);
+  g.restore();
+}
+
+export function drawHotspotTooltip(ctx, state, ui) {
+  g = ctx;
+  const h = focusHotspot(ui);
+  if (!h) return;
+  const num = { plant: 1, drawer: 2, vent: 3, clock: 4, safe: 5, fusebox: 6, painting: 7, door: 8, lockSilver: 8, lockGold: 8, lockKeypad: 8 }[h.id];
+  const label = num ? `${num} · ${h.label}` : h.label;
+  g.save();
+  g.font = `bold 19px ${FONT.sans}`;
+  const w = g.measureText(label).width + 34;
+  const cx = clamp(h.rect.x + h.rect.w / 2, w / 2 + 10, VIEW.w - w / 2 - 10);
+  let y = h.rect.y - 52;
+  if (y < 12) y = h.rect.y + h.rect.h + 14;
+  g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 12; g.shadowOffsetY = 4;
+  rr(cx - w / 2, y, w, 40, 20); fill('rgba(13,17,30,0.94)');
+  g.shadowBlur = 0; g.shadowOffsetY = 0;
+  rr(cx - w / 2, y, w, 40, 20); stroke(COLORS.brass, 1.8);
+  text(label, cx, y + 21, `bold 19px ${FONT.sans}`, COLORS.brassBright);
+  g.restore();
+}
+
+// ---------- panels ----------
+
+function drawObjectives(state, ui, objectives) {
+  const o = HUD.objectives;
+  const done = objectives.filter((x) => x.done).length;
+  panel(o.x, o.y, o.w, o.headH + objectives.length * o.rowH + o.footH, 14);
+  text('OBJECTIVES', o.x + 18, o.y + 24, `bold 19px ${FONT.serif}`, COLORS.brassBright, 'left');
+  text(`${done}/8`, o.x + o.w - 18, o.y + 24, `bold 19px ${FONT.sans}`,
+    done === 8 ? COLORS.green : COLORS.parchment, 'right');
+
+  const currentId = currentObjectiveId(state);
+  objectives.forEach((objective, i) => {
+    const row = objectiveRowRect(i);
+    const isCurrent = objective.id === currentId && !objective.done;
+    if (isCurrent) {
+      rr(row.x, row.y + 2, row.w, row.h - 4, 9);
+      fill('rgba(232,184,90,0.16)');
+      rr(row.x, row.y + 2, row.w, row.h - 4, 9);
+      stroke('rgba(232,184,90,0.65)', 1.4);
     }
-    if (isCur) {
-      const pulse = 0.5 + 0.5 * Math.sin(ui.t * 3.2);
-      ctx.fillStyle = `rgba(255,205,100,${0.13 + 0.07 * pulse})`; rr(ctx, p.x + 8, cy - 9, p.w - 16, 18, 5); ctx.fill();
-      ctx.strokeStyle = `rgba(255,217,112,${0.55 + 0.35 * pulse})`; ctx.lineWidth = 1.4; rr(ctx, p.x + 8.7, cy - 8.3, p.w - 17.4, 16.6, 4.5); ctx.stroke();
-      ctx.fillStyle = '#ffd970'; rr(ctx, p.x + 8, cy - 9, 4, 18, 2); ctx.fill();
+    const status = objective.done ? 'done' : isCurrent ? 'current' : 'locked';
+    drawBadgeDisc(g, row.x + 17, row.y + row.h / 2, OBJECTIVE_NUM[objective.id], status, ui.t, 13.5);
+    const doneAt = ui.objDoneAt?.[objective.id]; // tick ripple on completion
+    if (objective.done && doneAt) {
+      const k = clamp((ui.nowMs - doneAt) / 450, 0, 1);
+      if (k < 1) {
+        g.beginPath(); g.arc(row.x + 17, row.y + row.h / 2, 16 + k * 14, 0, TAU);
+        stroke(hexA(COLORS.green, 1 - k), 3);
+      }
     }
-    // Number disc matching the scene badge.
-    drawBadgeDisc(ctx, p.x + 24, cy, 8.5, OBJECTIVE_NUM[o.id], done ? 'done' : isCur ? 'current' : 'locked', ui.t || 0);
-    // Checkbox.
-    const bx = p.x + 38, by = cy - 6.5; rr(ctx, bx, by, 13, 13, 3);
-    ctx.fillStyle = done ? 'rgba(56,150,104,0.92)' : isCur ? 'rgba(90,64,20,0.85)' : 'rgba(6,9,17,0.75)'; ctx.fill();
-    ctx.strokeStyle = done ? '#9ff0b5' : isCur ? '#ffd970' : 'rgba(150,158,175,0.55)'; ctx.lineWidth = 1.2; ctx.stroke(); if (done) {
-      const pop = 1 + 0.28 * Math.sin(Math.PI * anim); ctx.save(); ctx.translate(bx + 6.5, by + 6.5); ctx.scale(pop, pop); ctx.translate(-(bx + 6.5), -(by + 6.5));
-      drawCheck(ctx, bx - 0.3, by - 0.3, anim, '#f4fff6'); ctx.restore();
+    let label = objective.text;
+    if (objective.id === 'uv' && objective.done) label = 'UV code found: 7 2 9 1';
+    if (objective.id === 'escape' && !objective.done) {
+      label = `Unlock 3 locks (${countLocksOpen(state)}/3)`;
     }
-    ctx.fillStyle = done ? '#a8e6b0' : isCur ? '#ffd970' : '#9aa3b5';
-    ctx.font = `${isCur ? 'bold' : done ? '600' : '500'} 11px ${FONT.sans}`;
-    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(fitText(ctx, o.text, p.w - 66), p.x + 57, cy + 0.5);
+    const font = `${isCurrent ? 'bold ' : ''}16.5px ${FONT.sans}`;
+    text(label, row.x + 42, row.y + row.h / 2 + 1, font,
+      objective.done ? 'rgba(159,230,176,0.85)'
+        : isCurrent ? COLORS.brassBright : 'rgba(244,234,210,0.72)',
+      'left', row.w - 48);
+    if (objective.done) {
+      g.font = font;
+      const tw = Math.min(g.measureText(label).width, row.w - 48);
+      g.strokeStyle = 'rgba(87,217,119,0.55)'; g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(row.x + 42, row.y + row.h / 2 + 1);
+      g.lineTo(row.x + 42 + tw, row.y + row.h / 2 + 1);
+      g.stroke();
+    }
   });
-}
 
-function drawLog(ctx, state) {
-  const p = L.log; panel(ctx, p.x, p.y, p.w, p.h, 10); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(232,184,90,0.9)'; ctx.font = `bold 10px ${FONT.sans}`;
-  ctx.fillText('MESSAGE LOG', p.x + 14, p.y + 14); ctx.fillStyle = 'rgba(232,184,90,0.3)'; ctx.fillRect(p.x + 96, p.y + 14, p.w - 110, 1);
-  const tones = { good: '#ffe2a0', clue: '#8ceaff', bad: '#ff938a', info: '#e8dfca' }; if (!state.log.length) {
-    ctx.fillStyle = COLORS.muted; ctx.font = `italic 11.5px ${FONT.serif}`; ctx.fillText('The study waits in silence...', p.x + 14, p.y + 36);
-    ctx.fillStyle = 'rgba(216,205,180,0.75)'; ctx.font = `500 10.5px ${FONT.sans}`; ctx.fillText('Click a numbered badge to begin.', p.x + 14, p.y + 55); return;
-  }
-  state.log.forEach((m, i) => {
-    const y = p.y + 33 + i * 17; const col = tones[m.tone] || tones.info; ctx.fillStyle = col; if (i === 0) { ctx.shadowColor = col; ctx.shadowBlur = 5; }
-    ctx.beginPath(); ctx.arc(p.x + 17, y, i === 0 ? 3 : 2.4, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
-    ctx.fillStyle = i === 0 ? col : hexA(col.length === 7 ? col : '#e8dfca', i === 1 ? 0.85 : 0.65); ctx.font = `${i === 0 ? '600' : '500'} 10.5px ${FONT.sans}`;
-    ctx.fillText(fitText(ctx, m.text, p.w - 36), p.x + 26, y + 0.5);
+  const footY = o.y + o.headH + objectives.length * o.rowH + 12;
+  g.strokeStyle = 'rgba(232,184,90,0.3)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(o.x + 18, footY - 6); g.lineTo(o.x + o.w - 18, footY - 6); g.stroke();
+  const lockDefs = [['silver', COLORS.silver, 'SILVER'], ['gold', COLORS.gold, 'GOLD'],
+    ['keypad', COLORS.cyan, 'KEYPAD']];
+  lockDefs.forEach(([key, color, label], i) => {
+    const cx = o.x + 48 + i * 80;
+    const open = state.locks[key];
+    const lit = key === 'keypad' && state.flags.powerOn && !open;
+    g.beginPath(); g.arc(cx, footY + 14, 11, 0, TAU);
+    fill(open ? COLORS.green : lit ? hexA(COLORS.cyan, 0.85) : 'rgba(90,100,124,0.55)');
+    g.beginPath(); g.arc(cx, footY + 14, 11, 0, TAU);
+    stroke(open ? '#b9f4c6' : color, 2);
+    text(open ? '✓' : '✕', cx, footY + 15, `bold 13px ${FONT.sans}`,
+      open ? '#0d2b16' : COLORS.parchment);
+    text(label, cx, footY + 36, `bold 11.5px ${FONT.sans}`,
+      open ? COLORS.green : 'rgba(244,234,210,0.75)');
   });
-}
 
-function drawTopBar(ctx, state, ui) {
-  // Title plate (hidden behind the title overlay so it never peeks out from under the card).
-  if (ui.modal !== 'title') {
-    const tp = L.titlePlate; ctx.save(); ctx.fillStyle = 'rgba(8,11,21,0.78)'; rr(ctx, tp.x, tp.y, tp.w, tp.h, 15); ctx.fill();
-    ctx.strokeStyle = 'rgba(232,184,90,0.5)'; ctx.lineWidth = 1.2; rr(ctx, tp.x + 0.6, tp.y + 0.6, tp.w - 1.2, tp.h - 1.2, 14.4); ctx.stroke();
-    ctx.fillStyle = COLORS.gold; ctx.font = `bold 12.5px ${FONT.serif}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = '1.8px';
-    ctx.fillText('LOCKED AT MIDNIGHT', tp.x + tp.w / 2 + 1, tp.y + tp.h / 2 + 1); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; for (const dx of [22, tp.w - 22]) {
-      ctx.fillStyle = 'rgba(232,184,90,0.75)'; ctx.save(); ctx.translate(tp.x + dx, tp.y + tp.h / 2); ctx.rotate(Math.PI / 4); ctx.fillRect(-3, -3, 6, 6); ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  // Stats panel.
-  const sp = L.stats; panel(ctx, sp.x, sp.y, sp.w, sp.h, 11); const values = { time: formatTime(state.elapsedSeconds), clicks: String(state.clicks), hints: String(state.hintsUsed) };
-  for (const b of L.statBoxes) {
-    ctx.fillStyle = 'rgba(255,255,255,0.045)'; rr(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
-    ctx.strokeStyle = 'rgba(232,184,90,0.18)'; ctx.lineWidth = 1; rr(ctx, b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 5.5); ctx.stroke(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = COLORS.muted; ctx.font = `bold 8px ${FONT.sans}`; if ('letterSpacing' in ctx) ctx.letterSpacing = '1px'; ctx.fillText(b.id.toUpperCase(), b.x + b.w / 2, b.y + 7);
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px'; ctx.fillStyle = b.id === 'time' ? COLORS.goldHi : COLORS.cream; ctx.font = `bold 14px ${FONT.mono}`;
-    ctx.fillText(values[b.id], b.x + b.w / 2, b.y + 17.5);
-  }
-  const now = ui.nowMs || 0; const armed = ui.resetConfirmUntil && now < ui.resetConfirmUntil; for (const b of L.buttons) {
-    const isHover = ui.hoverRegion === `hud:${b.id}`; const isReset = b.id === 'reset'; const label = isReset && armed ? 'SURE?' : b.id === 'sound' && ui.soundOn === false ? 'MUTED' : b.label;
-    const fill = isReset && armed
-      ? lg(ctx, 0, b.y, 0, b.y + b.h, [[0, '#a83636'], [1, '#5e1a1e']])
-      : isHover ? lg(ctx, 0, b.y, 0, b.y + b.h, [[0, 'rgba(232,184,90,0.42)'], [1, 'rgba(150,100,36,0.34)']])
-        : lg(ctx, 0, b.y, 0, b.y + b.h, [[0, 'rgba(60,72,104,0.65)'], [1, 'rgba(26,34,56,0.75)']]); ctx.fillStyle = fill; rr(ctx, b.x, b.y, b.w, b.h, 6); ctx.fill();
-    ctx.strokeStyle = isReset && armed ? 'rgba(255,150,140,0.9)' : isHover ? 'rgba(255,224,150,0.95)' : 'rgba(232,184,90,0.32)'; ctx.lineWidth = isHover || (isReset && armed) ? 1.5 : 1;
-    rr(ctx, b.x + 0.6, b.y + 0.6, b.w - 1.2, b.h - 1.2, 5.6); ctx.stroke();
-    ctx.fillStyle = isHover || armed ? '#fff6e0' : '#f0e4c8'; ctx.font = `bold 9.5px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0.6px'; ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 0.6); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-    // Key badge.
-    if (b.id === 'sound') {
-      ctx.fillStyle = ui.soundOn === false ? '#ff8b82' : '#7be08a'; ctx.beginPath(); ctx.arc(b.x + 9, b.y + 7, 2, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(255,255,255,0.3)'; rr(ctx, b.x + 6, b.y + 1.6, b.w - 12, 1.2, 0.6); ctx.fill();
-  }
-  ctx.fillStyle = 'rgba(185,174,152,0.6)'; ctx.font = `500 8px ${FONT.sans}`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-}
-
-function drawInventory(ctx, state, ui) {
-  const inv = L.inv; const now = ui.nowMs || 0; ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, inv.x + 2, inv.y + 3, inv.w, inv.h, 14); ctx.fill();
-  ctx.fillStyle = lg(ctx, 0, inv.y, 0, inv.y + inv.h, [[0, 'rgba(30,24,30,0.97)'], [0.18, 'rgba(17,19,32,0.97)'], [1, 'rgba(8,11,21,0.98)']]); rr(ctx, inv.x, inv.y, inv.w, inv.h, 14); ctx.fill();
-  ctx.strokeStyle = 'rgba(232,184,90,0.55)'; ctx.lineWidth = 1.4; rr(ctx, inv.x + 0.7, inv.y + 0.7, inv.w - 1.4, inv.h - 1.4, 13.3); ctx.stroke();
-  ctx.fillStyle = 'rgba(255,225,160,0.12)'; rr(ctx, inv.x + 18, inv.y + 1.2, inv.w - 36, 1.6, 1); ctx.fill(); ctx.restore();
-
-  // Left: satchel info.
-  const lx = inv.x + 14, ly = inv.y + 16; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = COLORS.gold; ctx.font = `bold 11px ${FONT.sans}`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px'; ctx.fillText('SATCHEL', lx, ly); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.fillStyle = COLORS.muted; ctx.font = `600 11px ${FONT.mono}`; ctx.fillText(`${state.inventory.length}/${L.slotCount}`, lx + 76, ly);
-  ctx.strokeStyle = 'rgba(232,184,90,0.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(lx, ly + 10); ctx.lineTo(inv.x + 292, ly + 10); ctx.stroke();
-  const hoverSlot = ui.hoverRegion && ui.hoverRegion.startsWith('slot:') ? Number(ui.hoverRegion.slice(5)) : -1; const hoverItem = hoverSlot >= 0 ? state.inventory[hoverSlot] : null;
-  const focusItem = state.selectedItem || hoverItem; if (focusItem) {
-    const def = ITEM_DEFS[focusItem]; ctx.fillStyle = state.selectedItem === focusItem ? COLORS.goldHi : COLORS.cream; ctx.font = `bold 13.5px ${FONT.sans}`;
-    ctx.fillText(def.name.toUpperCase(), lx, ly + 25); ctx.fillStyle = COLORS.muted; ctx.font = `500 10.5px ${FONT.sans}`; const lines = wrapLines(ctx, def.desc, 262).slice(0, 2);
-    lines.forEach((ln, i) => ctx.fillText(ln, lx, ly + 41 + i * 13)); if (state.selectedItem === focusItem) {
-      ctx.fillStyle = COLORS.teal; ctx.font = `600 9.5px ${FONT.sans}`; ctx.fillText(`SELECTED · FOLLOW THE ARROW TO BADGE ${ITEM_TARGET_NUM[focusItem]}`, lx, ly + 66);
-    }
+  const step = nextStep(state);
+  if (state.won || step === 'done') {
+    text('NEXT TARGET · ESCAPED ✓', o.x + o.w / 2, footY + 60,
+      `bold 15px ${FONT.sans}`, COLORS.green);
   } else {
-    ctx.fillStyle = '#f0e4c8'; ctx.font = `600 11.5px ${FONT.sans}`; ctx.fillText('Pick a tool, then click its badge.', lx, ly + 28); ctx.fillStyle = COLORS.muted; ctx.font = `500 10.5px ${FONT.sans}`;
-    ctx.fillText('Press 1–8 to select · click again to drop.', lx, ly + 45); ctx.fillStyle = 'rgba(216,205,180,0.8)'; ctx.font = `500 10.5px ${FONT.sans}`;
-    ctx.fillText('Gold badge = current target.', lx, ly + 61);
+    text(`NEXT TARGET → BADGE ${OBJECTIVE_NUM[STEP_TO_OBJECTIVE[step]]}`,
+      o.x + o.w / 2, footY + 60, `bold 15px ${FONT.sans}`, COLORS.brassBright);
   }
+}
 
-  // Slots.
-  for (let i = 0; i < L.slotCount; i++) {
-    const x = L.slotStartX + i * L.slotStep, y = L.slotY, w = L.slotW, h = L.slotH; const id = state.inventory[i] || null; const selected = id && state.selectedItem === id;
-    const hovered = ui.hoverRegion === `slot:${i}`; const pickedAt = id ? ui.pickupAt?.[id] : 0; const pop = pickedAt ? clamp((now - pickedAt) / 520, 0, 1) : 1;
-    const lift = selected ? -4 : hovered ? -2 : 0; ctx.save(); ctx.translate(x + w / 2, y + h / 2 + lift); const sc = selected ? 1.04 : 1 + (pickedAt ? 0.22 * Math.sin(Math.PI * pop) * (1 - pop) : 0);
-    ctx.scale(sc, sc);
-    // Slot body.
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rr(ctx, -w / 2 + 1.5, -h / 2 + 3, w, h, 10); ctx.fill(); const g = selected
-      ? lg(ctx, 0, -h / 2, 0, h / 2, [[0, 'rgba(88,66,30,0.95)'], [1, 'rgba(34,28,22,0.96)']])
-      : hovered ? lg(ctx, 0, -h / 2, 0, h / 2, [[0, 'rgba(44,58,90,0.95)'], [1, 'rgba(20,27,46,0.96)']])
-        : lg(ctx, 0, -h / 2, 0, h / 2, [[0, 'rgba(30,38,62,0.92)'], [1, 'rgba(14,19,34,0.95)']]); ctx.fillStyle = g; rr(ctx, -w / 2, -h / 2, w, h, 10); ctx.fill();
-    if (selected) { ctx.shadowColor = 'rgba(255,200,90,0.85)'; ctx.shadowBlur = 16; }
-    ctx.strokeStyle = selected ? '#ffe2a0' : hovered ? 'rgba(255,224,150,0.8)' : id ? 'rgba(232,184,90,0.34)' : 'rgba(120,130,155,0.22)'; ctx.lineWidth = selected ? 2.2 : 1.2;
-    rr(ctx, -w / 2 + 0.8, -h / 2 + 0.8, w - 1.6, h - 1.6, 9.4); ctx.stroke(); ctx.shadowBlur = 0;
-    // Inner recess.
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; rr(ctx, -w / 2 + 4, -h / 2 + 4, w - 8, h - 8, 7); ctx.stroke(); if (id) {
-      ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.beginPath(); ctx.arc(0, -3, 23, 0, Math.PI * 2); ctx.fill(); drawItemIcon(ctx, id, 0, -4, 42);
-      ctx.fillStyle = selected ? '#ffe9bd' : '#e0d4b8'; ctx.font = `bold 7.6px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(fitText(ctx, ITEM_DEFS[id].name.toUpperCase(), w - 8), 0, h / 2 - 10.5);
-      // Target chip: the numbered scene badge this item is used on.
-      drawBadgeDisc(ctx, w / 2 - 11, -h / 2 + 11, 9, ITEM_TARGET_NUM[id], selected ? 'current' : 'flavour', ui.t || 0);
+function drawLogAndStats(state) {
+  const { x, y, w } = HUD.log;
+  text(`⏱ ${formatTime(state.elapsedSeconds)}`, x + 4, y + 13,
+    `bold 17px ${FONT.mono}`, COLORS.brassBright, 'left');
+  text(`Clicks ${state.clicks} · Hints ${state.hintsUsed} · Locks ${countLocksOpen(state)}/3`,
+    x + 104, y + 13, `15px ${FONT.sans}`, 'rgba(244,234,210,0.85)', 'left');
+  g.font = `15.5px ${FONT.sans}`;
+  let ly = y + 40;
+  state.log.slice(0, 2).forEach((entry, i) => { // newest bright, older fading
+    const color = i === 0
+      ? (entry.tone === 'bad' ? '#ffb3ab' : entry.tone === 'clue' ? COLORS.cyan : COLORS.parchment)
+      : 'rgba(203,189,156,0.62)';
+    for (const line of wrapLines(g, entry.text, w - 8).slice(0, i === 0 ? 2 : 1)) {
+      if (ly > y + 76) break;
+      text(line, x + 4, ly, `15.5px ${FONT.sans}`, color, 'left');
+      ly += 19;
+    }
+  });
+  if (!state.log.length) {
+    text('Follow the numbered badges.', x + 4, ly, `15.5px ${FONT.sans}`,
+      'rgba(203,189,156,0.7)', 'left');
+  }
+}
+
+function drawSatchel(state, ui) {
+  for (let i = 0; i < 8; i++) {
+    const r = slotRect(i);
+    const id = state.inventory[i];
+    const selected = id && state.selectedItem === id;
+    const hovered = ui.hoverRegion === `slot:${i}`;
+    const lift = selected ? -6 : hovered && id ? -3 : 0;
+    rr(r.x + 2, r.y + 5, r.w, r.h, 12); fill('rgba(0,0,0,0.45)'); // contact shadow
+    rr(r.x, r.y + lift, r.w, r.h, 12);
+    fill(lg(r.x, r.y + lift, r.x, r.y + lift + r.h, selected
+      ? [[0, '#5a4517'], [1, '#33270d']]
+      : id ? [[0, '#2c3550'], [1, '#171e33']]
+        : [[0, 'rgba(28,34,54,0.75)'], [1, 'rgba(16,20,36,0.75)']]));
+    rr(r.x, r.y + lift, r.w, r.h, 12);
+    if (!id) g.setLineDash([5, 5]);
+    stroke(selected ? COLORS.brassBright
+      : hovered && id ? COLORS.brass
+        : id ? 'rgba(232,184,90,0.5)' : 'rgba(139,147,167,0.35)', selected ? 3 : 1.8);
+    g.setLineDash([]);
+    if (id) {
+      const pickedAt = ui.pickupAt?.[id];
+      const pop = pickedAt ? 1 + Math.max(0, 0.35 - (ui.nowMs - pickedAt) / 900) : 1;
+      drawItemIcon(g, id, r.x + r.w / 2, r.y + lift + 27, 44 * pop);
+      text(ITEM_DEFS[id].short.toUpperCase(), r.x + r.w / 2, r.y + lift + r.h - 10,
+        `bold 11.5px ${FONT.sans}`, selected ? COLORS.brassBright : COLORS.parchment,
+        'center', r.w - 6);
+      const num = ITEM_TARGET_NUM[id]; // chip: the badge this item belongs to
+      if (num) drawBadgeDisc(g, r.x + r.w - 4, r.y + lift + 4, num, selected ? 'current' : 'done', ui.t, 12);
     } else {
-      ctx.fillStyle = 'rgba(160,170,195,0.32)'; ctx.font = `600 11px ${FONT.sans}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('empty', 0, 2);
+      text('·', r.x + r.w / 2, r.y + r.h / 2, `15px ${FONT.sans}`, 'rgba(139,147,167,0.5)');
     }
-    // Number badge.
-    ctx.fillStyle = selected ? '#ffe2a0' : 'rgba(190,200,220,0.85)'; ctx.font = `bold 9px ${FONT.mono}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(String(i + 1), -w / 2 + 6, -h / 2 + 5); ctx.restore();
-  }
-
-  // Right: next-target guide (the old key cheat-sheet duplicated the top
-  // buttons, so it is merged away; keys still work and HELP lists them).
-  const rx = 956, ry = inv.y + 16; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = COLORS.gold; ctx.font = `bold 11px ${FONT.sans}`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '1.2px'; ctx.fillText('NEXT TARGET', rx, ry); if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.strokeStyle = 'rgba(232,184,90,0.28)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(rx, ry + 10); ctx.lineTo(1252, ry + 10); ctx.stroke();
-  const cur = currentObjectiveId(state);
-  if (cur) {
-    const row = (ui.objectives || getObjectives(state)).find((o) => o.id === cur);
-    drawBadgeDisc(ctx, rx + 16, ry + 34, 14, OBJECTIVE_NUM[cur], 'current', ui.t || 0);
-    ctx.fillStyle = '#ffd970'; ctx.font = `bold 13px ${FONT.sans}`; ctx.textAlign = 'left';
-    ctx.fillText(fitText(ctx, row ? row.text : '', 252), rx + 40, ry + 30);
-    ctx.fillStyle = COLORS.muted; ctx.font = `500 10.5px ${FONT.sans}`;
-    ctx.fillText(state.selectedItem ? 'Follow the dashed arrow to the badge.' : 'Find the gold badge in the room.', rx + 40, ry + 48);
-    ctx.fillStyle = 'rgba(216,205,180,0.75)'; ctx.font = `500 10px ${FONT.sans}`;
-    ctx.fillText('H hint · M sound · ? help', rx, ry + 63);
-  } else {
-    ctx.fillStyle = COLORS.green; ctx.font = `bold 13px ${FONT.sans}`; ctx.fillText('All locks open — escape!', rx, ry + 34);
+    text(String(i + 1), r.x + 6, r.y + lift + 11, `bold 11px ${FONT.mono}`,
+      'rgba(203,189,156,0.65)', 'left');
   }
 }
 
-function drawToasts(ctx, ui) {
-  if (!ui.toasts || !ui.toasts.length) return; const now = ui.nowMs || 0; let y = 50; const shown = ui.toasts.slice(-2).reverse(); for (const toast of shown) {
-    const age = (now - toast.created) / 1000; const dur = toast.duration || 3.4; if (age > dur) continue; const alpha = Math.min(1, age / 0.18) * Math.min(1, (dur - age) / 0.35); ctx.save();
-    ctx.globalAlpha = clamp(alpha, 0, 1); const toneCol = toast.tone === 'gold' ? '#ffe2a0' : toast.tone === 'clue' ? '#8ceaff' : toast.tone === 'bad' ? '#ff9a90' : '#f4ead2';
-    ctx.font = `600 12.5px ${FONT.sans}`; const lines = wrapLines(ctx, toast.text, toast.wide ? 540 : 420); let maxW = 0; for (const ln of lines) maxW = Math.max(maxW, ctx.measureText(ln).width);
-    const w = Math.min(600, maxW + 46), h = 18 + lines.length * 17; const x = 640 - w / 2; const slide = (1 - easeOutCubic(clamp(age / 0.25, 0, 1))) * -8;
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; rr(ctx, x + 2, y + slide + 3, w, h, 9); ctx.fill(); ctx.fillStyle = 'rgba(10,14,26,0.95)'; rr(ctx, x, y + slide, w, h, 9); ctx.fill();
-    ctx.strokeStyle = toast.tone === 'clue' ? 'rgba(127,231,255,0.8)' : toast.tone === 'bad' ? 'rgba(255,130,120,0.85)' : 'rgba(232,184,90,0.85)';
-    ctx.lineWidth = 1.4; rr(ctx, x + 0.7, y + slide + 0.7, w - 1.4, h - 1.4, 8.3); ctx.stroke();
-    ctx.fillStyle = toneCol; ctx.beginPath(); ctx.arc(x + 17, y + slide + 8 + 7, 3.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = toneCol; ctx.font = `600 12.5px ${FONT.sans}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; lines.forEach((ln, i) => ctx.fillText(ln, x + 29, y + slide + 17 + i * 17));
-    ctx.restore(); y += h + 8;
+function drawButtons(state, ui) {
+  BUTTONS.forEach((button, i) => {
+    const r = buttonRect(i);
+    const hovered = ui.hoverRegion === button.id;
+    const confirming = button.id === 'hud:reset' && ui.resetConfirmUntil > ui.nowMs;
+    const pressed = button.id === 'hud:sound' && !ui.soundOn;
+    rr(r.x + 2, r.y + 5, r.w, r.h, 12); fill('rgba(0,0,0,0.45)');
+    rr(r.x, r.y + (hovered ? -2 : 0), r.w, r.h, 12);
+    fill(lg(r.x, r.y, r.x, r.y + r.h, confirming
+      ? [[0, '#a52a30'], [1, '#5f141a']]
+      : hovered ? [[0, '#4a3a16'], [1, '#2c2210']]
+        : [[0, '#2c3550'], [1, '#171e33']]));
+    rr(r.x, r.y + (hovered ? -2 : 0), r.w, r.h, 12);
+    stroke(confirming ? COLORS.red : hovered ? COLORS.brassBright : 'rgba(232,184,90,0.55)',
+      hovered || confirming ? 2.6 : 1.8);
+    text(confirming ? 'SURE?' : button.label, r.x + r.w / 2, r.y + 24,
+      `bold 17px ${FONT.sans}`,
+      confirming ? '#ffe1dd' : pressed ? COLORS.grey : COLORS.parchment);
+    const sub = button.id === 'hud:sound' ? (ui.soundOn ? 'on · M' : 'muted · M')
+      : button.id === 'hud:hint' ? `used ${state.hintsUsed} · H` : `key ${button.key}`;
+    text(sub, r.x + r.w / 2, r.y + 46, `12.5px ${FONT.sans}`, 'rgba(203,189,156,0.8)');
+  });
+}
+
+function drawToasts(ui) {
+  if (!ui.toasts?.length) return;
+  let y = VIEW.roomH - 34;
+  for (const toast of [...ui.toasts].reverse()) { // newest nearest the bar
+    const age = (ui.nowMs - toast.created) / 1000;
+    if (age > toast.duration) continue;
+    const alpha = Math.min(clamp(age / 0.22, 0, 1), clamp((toast.duration - age) / 0.45, 0, 1));
+    g.font = `bold 18px ${FONT.sans}`;
+    const maxW = toast.wide ? 880 : 620;
+    const lines = wrapLines(g, toast.text, maxW - 44).slice(0, 2);
+    const w = Math.min(maxW, Math.max(...lines.map((l) => g.measureText(l).width)) + 48);
+    const h = lines.length * 24 + 20;
+    const x = VIEW.w / 2 - w / 2; const top = y - h;
+    g.save();
+    g.globalAlpha = alpha;
+    g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 14; g.shadowOffsetY = 4;
+    rr(x, top, w, h, 14); fill('rgba(13,17,30,0.94)');
+    g.shadowBlur = 0; g.shadowOffsetY = 0;
+    rr(x, top, w, h, 14);
+    stroke(toast.tone === 'bad' ? COLORS.red
+      : toast.tone === 'clue' ? COLORS.cyan
+        : toast.tone === 'gold' ? COLORS.gold : COLORS.brass, 2);
+    lines.forEach((line, i) => {
+      text(line, VIEW.w / 2, top + 22 + i * 24, `bold 18px ${FONT.sans}`,
+        toast.tone === 'bad' ? '#ffd9d4' : COLORS.parchment);
+    });
+    g.restore();
+    y = top - 10;
   }
 }
 
-export function drawHud(ctx, state, ui, env) {
-  regions = []; for (const b of L.buttons) regions.push({ id: `hud:${b.id}`, rect: b });
-  for (let i = 0; i < L.slotCount; i++) regions.push({ id: `slot:${i}`, rect: { x: L.slotStartX + i * L.slotStep, y: L.slotY, w: L.slotW, h: L.slotH } });
-  ui.objectives = (env && env.objectives) || getObjectives(state); drawObjectives(ctx, state, ui); drawLog(ctx, state); drawTopBar(ctx, state, ui); drawInventory(ctx, state, ui); drawToasts(ctx, ui);
+// ---------- the whole HUD ----------
+
+export function drawHud(ctx, state, ui, opts = {}) {
+  g = ctx;
+  drawObjectives(state, ui, opts.objectives || getObjectives(state));
+  g.fillStyle = lg(0, HUD.barY, 0, VIEW.h,
+    [[0, '#1d2440'], [0.12, '#141b30'], [1, '#0a0e1a']]);
+  g.fillRect(0, HUD.barY, VIEW.w, HUD.barH);
+  g.fillStyle = COLORS.brassDeep; g.fillRect(0, HUD.barY, VIEW.w, 3);
+  g.fillStyle = hexA(COLORS.brassBright, 0.75); g.fillRect(0, HUD.barY, VIEW.w, 1.2);
+  g.fillStyle = 'rgba(232,184,90,0.16)';
+  g.fillRect(324, HUD.barY + 12, 1.5, HUD.barH - 24);
+  g.fillRect(876, HUD.barY + 12, 1.5, HUD.barH - 24);
+  drawLogAndStats(state);
+  drawSatchel(state, ui);
+  drawButtons(state, ui);
+  drawToasts(ui);
+  if (state.selectedItem && ITEM_DEFS[state.selectedItem] && !ui.modal) {
+    const label = `${ITEM_DEFS[state.selectedItem].name} selected — click badge `
+      + `${ITEM_TARGET_NUM[state.selectedItem]} to use it (Esc to drop)`;
+    g.font = `bold 16px ${FONT.sans}`;
+    const w = g.measureText(label).width + 36;
+    const x = clamp(HUD.slotX0 + 4 * (HUD.slotSize + HUD.slotGap) - w / 2, 12, VIEW.w - w - 12);
+    const y = HUD.barY - 118;
+    rr(x, y, w, 34, 17); fill('rgba(13,17,30,0.9)');
+    rr(x, y, w, 34, 17); stroke(hexA(COLORS.cyan, 0.7), 1.6);
+    text(label, x + w / 2, y + 18, `bold 16px ${FONT.sans}`, COLORS.cyan);
+  }
 }
